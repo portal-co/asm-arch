@@ -670,6 +670,38 @@ enum IcedOp {
 /// It defaults to [`NoLabel`], which means label tracking is compiled away at
 /// zero cost. Specify a concrete `L` (e.g. `u32` or a custom enum) to record
 /// label→byte-offset mappings via [`set_label`](Writer::set_label).
+/// Relocation kind for an unresolved (external) label, surfaced by
+/// [`IcedWriter::into_parts_with_relocs`]. All x86-64 label fixups patch a
+/// 4-byte rel32 field, but the *kind* of reference differs: a branch target
+/// (CALL/JMP/Jcc) maps to `R_X86_64_PLT32`, while a RIP-relative address load
+/// (LEA) maps to `R_X86_64_PC32`.
+#[cfg(feature = "iced")]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AsmRelocKind {
+    /// rel32 PC-relative branch target (CALL/JMP/Jcc) → `R_X86_64_PLT32`.
+    X86Branch32,
+    /// rel32 RIP-relative address reference (LEA) → `R_X86_64_PC32`.
+    X86Pcrel32,
+}
+
+/// An unresolved external relocation: a label fixup whose label was never
+/// defined via [`set_label`](crate::out::Writer::set_label) within this buffer,
+/// so it must become an undefined-symbol relocation in the output object file.
+#[cfg(feature = "iced")]
+#[derive(Clone, Debug)]
+pub struct UnresolvedReloc<L> {
+    /// Byte offset within the code buffer of the 4-byte rel32 field to relocate.
+    pub byte_offset: usize,
+    /// The label (symbol) the relocation targets.
+    pub label: L,
+    /// The relocation kind / encoding.
+    pub kind: AsmRelocKind,
+    /// Relocation addend. For x86-64 rel32 this is `byte_offset - instr_end`
+    /// (i.e. `-4` for every form here), encoding the PC-relative bias the
+    /// instruction semantics require on top of the linker's `S - P` term.
+    pub addend: i64,
+}
+
 /// Pending forward-reference fixup recorded by `lea_label`, `jmp_label`, `jcc_label`.
 #[cfg(feature = "iced")]
 struct IcedFixup<L> {
@@ -679,6 +711,8 @@ struct IcedFixup<L> {
     /// The patch value is `(target - instr_end) as i32`.
     instr_end: usize,
     label: L,
+    /// Relocation kind to use if this fixup is never resolved internally.
+    kind: AsmRelocKind,
 }
 
 #[cfg(feature = "iced")]
@@ -710,6 +744,33 @@ impl<L> IcedWriter<L> {
     /// Return the assembled bytes and the recorded label→offset map.
     pub fn into_parts(self) -> (alloc::vec::Vec<u8>, alloc::collections::BTreeMap<L, usize>) {
         (self.buf, self.labels)
+    }
+
+    /// Like [`into_parts`](Self::into_parts), but additionally returns the
+    /// fixups that were never resolved internally (their label was never passed
+    /// to [`set_label`](crate::out::Writer::set_label)). These are external
+    /// references that must become undefined-symbol relocations in the output
+    /// object file. The 4-byte rel32 fields they point at are left as zero in
+    /// the returned buffer (the addend on each [`UnresolvedReloc`] carries the
+    /// PC-relative bias the linker must add).
+    pub fn into_parts_with_relocs(
+        self,
+    ) -> (
+        alloc::vec::Vec<u8>,
+        alloc::collections::BTreeMap<L, usize>,
+        alloc::vec::Vec<UnresolvedReloc<L>>,
+    ) {
+        let relocs = self
+            .pending_fixups
+            .into_iter()
+            .map(|f| UnresolvedReloc {
+                byte_offset: f.patch_offset,
+                label: f.label,
+                kind: f.kind,
+                addend: f.patch_offset as i64 - f.instr_end as i64,
+            })
+            .collect();
+        (self.buf, self.labels, relocs)
     }
 
     /// Current byte offset (number of bytes assembled so far).
@@ -1394,7 +1455,7 @@ impl<L: Ord, Context> crate::out::Writer<L, Context> for IcedWriter<L> {
         let placeholder = iced_x86::MemoryOperand::with_base_displ(iced_x86::Register::RIP, 0);
         self.encode_instr(iced_x86::Instruction::with2(iced_x86::Code::Lea_r64_m, reg, placeholder).unwrap_or_else(|e| panic!("iced: {e}")))?;
         let instr_end = instr_start + 7;
-        self.pending_fixups.push(IcedFixup { patch_offset: instr_start + 3, instr_end, label });
+        self.pending_fixups.push(IcedFixup { patch_offset: instr_start + 3, instr_end, label, kind: AsmRelocKind::X86Pcrel32 });
         Ok(())
     }
 
@@ -1413,7 +1474,7 @@ impl<L: Ord, Context> crate::out::Writer<L, Context> for IcedWriter<L> {
             let rel = (target as i64 - instr_end as i64) as i32;
             self.buf[instr_start + 1..instr_end].copy_from_slice(&rel.to_le_bytes());
         } else {
-            self.pending_fixups.push(IcedFixup { patch_offset: instr_start + 1, instr_end, label });
+            self.pending_fixups.push(IcedFixup { patch_offset: instr_start + 1, instr_end, label, kind: AsmRelocKind::X86Branch32 });
         }
         Ok(())
     }
@@ -1433,7 +1494,7 @@ impl<L: Ord, Context> crate::out::Writer<L, Context> for IcedWriter<L> {
             let rel = (target as i64 - instr_end as i64) as i32;
             self.buf[instr_start + 1..instr_end].copy_from_slice(&rel.to_le_bytes());
         } else {
-            self.pending_fixups.push(IcedFixup { patch_offset: instr_start + 1, instr_end, label });
+            self.pending_fixups.push(IcedFixup { patch_offset: instr_start + 1, instr_end, label, kind: AsmRelocKind::X86Branch32 });
         }
         Ok(())
     }
@@ -1461,7 +1522,7 @@ impl<L: Ord, Context> crate::out::Writer<L, Context> for IcedWriter<L> {
             let rel = (target as i64 - instr_end as i64) as i32;
             self.buf[instr_start + 2..instr_end].copy_from_slice(&rel.to_le_bytes());
         } else {
-            self.pending_fixups.push(IcedFixup { patch_offset: instr_start + 2, instr_end, label });
+            self.pending_fixups.push(IcedFixup { patch_offset: instr_start + 2, instr_end, label, kind: AsmRelocKind::X86Branch32 });
         }
         Ok(())
     }
@@ -1670,5 +1731,30 @@ mod tests {
         let (bytes, labels) = w.into_parts();
         assert_eq!(bytes.len(), 3);
         assert_eq!(labels[&99u32], 2);
+    }
+
+    #[test]
+    fn unresolved_external_call_becomes_reloc() {
+        let arch = crate::X64Arch::default();
+        let mut ctx = ();
+        let mut w: IcedWriter<u32> = IcedWriter::new(0);
+
+        // One internal target (label 1, defined) and one external (label 7, never set).
+        w.hlt(&mut ctx, arch).unwrap();            // offset 0
+        w.call_label(&mut ctx, arch, 7u32).unwrap(); // external: E8 at offset 1, rel32 at [2..6]
+        w.set_label(&mut ctx, arch, 1u32).unwrap();  // defines label 1 at offset 6
+        w.jmp_label(&mut ctx, arch, 1u32).unwrap();  // internal: resolves immediately
+
+        let (bytes, labels, relocs) = w.into_parts_with_relocs();
+        assert_eq!(labels[&1u32], 6);
+        // Exactly one unresolved reloc, for the external call to label 7.
+        assert_eq!(relocs.len(), 1);
+        let r = &relocs[0];
+        assert_eq!(r.label, 7u32);
+        assert_eq!(r.kind, AsmRelocKind::X86Branch32);
+        assert_eq!(r.byte_offset, 2); // rel32 field of the CALL at offset 1
+        assert_eq!(r.addend, -4);     // patch_offset(2) - instr_end(6)
+        // The external rel32 field is left zeroed for the linker to fill.
+        assert_eq!(&bytes[2..6], &[0, 0, 0, 0]);
     }
 }

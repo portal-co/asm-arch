@@ -68,12 +68,55 @@ enum AArch64FixupKind {
     BCond { cond: crate::ConditionCode },
 }
 
+/// Relocation kind for an unresolved (external) label, surfaced by
+/// [`AArch64Writer::into_parts_with_relocs`]. Maps directly to the AArch64 ELF
+/// relocation types that re-encode the immediate of a single instruction.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AsmRelocKind {
+    /// `BL` branch-with-link → `R_AARCH64_CALL26`.
+    A64Call26,
+    /// `B` unconditional branch → `R_AARCH64_JUMP26`.
+    A64Jump26,
+    /// `ADR` PC-relative address → `R_AARCH64_ADR_PREL_LO21`.
+    A64AdrPrel21,
+    /// `B.cond` conditional branch → `R_AARCH64_CONDBR19`.
+    A64CondBr19,
+}
+
+/// An unresolved external relocation: a label fixup whose label was never
+/// defined via [`set_label`](crate::out::Writer::set_label) within this buffer,
+/// so it must become an undefined-symbol relocation in the output object file.
+/// The patched instruction at `byte_offset` is left with a zero immediate (the
+/// linker re-encodes it); the AArch64 relocations carry no addend.
+#[derive(Clone, Debug)]
+pub struct UnresolvedReloc<L> {
+    /// Byte offset of the 4-byte instruction to relocate.
+    pub byte_offset: usize,
+    /// The label (symbol) the relocation targets.
+    pub label: L,
+    /// The relocation kind / encoding.
+    pub kind: AsmRelocKind,
+    /// Relocation addend (always 0 for these AArch64 instruction relocations).
+    pub addend: i64,
+}
+
 /// A pending fixup: once `set_label(label)` is called the instruction at
 /// `instr_offset` is rewritten with the correct PC-relative offset.
 struct AArch64Fixup<L> {
     instr_offset: usize,
     label: L,
     kind: AArch64FixupKind,
+}
+
+impl AArch64FixupKind {
+    fn reloc_kind(&self) -> AsmRelocKind {
+        match self {
+            AArch64FixupKind::Adr { .. } => AsmRelocKind::A64AdrPrel21,
+            AArch64FixupKind::B => AsmRelocKind::A64Jump26,
+            AArch64FixupKind::Bl => AsmRelocKind::A64Call26,
+            AArch64FixupKind::BCond { .. } => AsmRelocKind::A64CondBr19,
+        }
+    }
 }
 
 impl<L> AArch64Fixup<L> {
@@ -125,6 +168,27 @@ impl<L> AArch64Writer<L> {
     /// Return the assembled bytes and the recorded label→offset map.
     pub fn into_parts(self) -> (Vec<u8>, BTreeMap<L, usize>) {
         (self.buf, self.labels)
+    }
+
+    /// Like [`into_parts`](Self::into_parts), but additionally returns the
+    /// fixups that were never resolved internally (their label was never passed
+    /// to [`set_label`](crate::out::Writer::set_label)). These are external
+    /// references that must become undefined-symbol relocations in the output
+    /// object file. Their instructions are left with a zero immediate.
+    pub fn into_parts_with_relocs(
+        self,
+    ) -> (Vec<u8>, BTreeMap<L, usize>, Vec<UnresolvedReloc<L>>) {
+        let relocs = self
+            .pending_fixups
+            .into_iter()
+            .map(|f| UnresolvedReloc {
+                byte_offset: f.instr_offset,
+                kind: f.kind.reloc_kind(),
+                label: f.label,
+                addend: 0,
+            })
+            .collect();
+        (self.buf, self.labels, relocs)
     }
 
     /// Current byte offset (number of bytes assembled so far).
@@ -781,5 +845,28 @@ mod tests {
         let (bytes, labels) = w.into_parts();
         assert_eq!(bytes.len(), 12);
         assert_eq!(labels[&42u32], 8);
+    }
+
+    #[test]
+    fn unresolved_external_call_becomes_reloc() {
+        let arch = crate::AArch64Arch::default();
+        let mut ctx = ();
+        let mut w: AArch64Writer<u32> = AArch64Writer::new();
+
+        w.emit(0xD503_201F);                          // NOP at offset 0
+        w.bl_label(&mut ctx, arch, 7u32).unwrap();    // external BL at offset 4
+        w.set_label(&mut ctx, arch, 1u32).unwrap();   // define label 1 at offset 8
+        w.b_label(&mut ctx, arch, 1u32).unwrap();     // internal B, resolves immediately
+
+        let (bytes, labels, relocs) = w.into_parts_with_relocs();
+        assert_eq!(labels[&1u32], 8);
+        assert_eq!(relocs.len(), 1);
+        let r = &relocs[0];
+        assert_eq!(r.label, 7u32);
+        assert_eq!(r.kind, AsmRelocKind::A64Call26);
+        assert_eq!(r.byte_offset, 4);
+        assert_eq!(r.addend, 0);
+        // BL placeholder left as #0 (imm26 == 0).
+        assert_eq!(&bytes[4..8], &0x9400_0000u32.to_le_bytes());
     }
 }

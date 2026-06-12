@@ -1237,10 +1237,16 @@ impl<L, Context> crate::out::WriterCore<Context> for IcedWriter<L> {
         let code = match Self::size_of(&s) {
             MemorySize::_8 => iced_x86::Code::Movsx_r64_rm8,
             MemorySize::_16 => iced_x86::Code::Movsx_r64_rm16,
+            // 32-bit source: sign-extend to 64 bits via MOVSXD.
+            MemorySize::_32 => iced_x86::Code::Movsxd_r64_rm32,
             _ => iced_x86::Code::Movsx_r64_rm16,
         };
         let instr = match &s {
-            IcedOp::Reg(sr, _) => iced_x86::Instruction::with2(code, dr, *sr).unwrap_or_else(|e| panic!("iced: {e}")),
+            // Size the source register to match the opcode (e.g. RAX -> EAX for MOVSXD).
+            IcedOp::Reg(sr, _) => {
+                let sized = Self::gpr_for_size(*sr, Self::size_of(&s));
+                iced_x86::Instruction::with2(code, dr, sized).unwrap_or_else(|e| panic!("iced: {e}"))
+            }
             IcedOp::Mem(sm, _) => iced_x86::Instruction::with2(code, dr, sm.clone()).unwrap_or_else(|e| panic!("iced: {e}")),
             _ => return Ok(()),
         };

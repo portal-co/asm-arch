@@ -184,6 +184,114 @@ macro_rules! writers {
                     let src = src.mem_display(opts);
                     $crate::__::core::write!(self,"movsd {dest},{src}\n")
                 }
+                fn fadd_s(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"addss {},{}\n", dest.mem_display(opts), src.mem_display(opts))
+                }
+                fn fsub_s(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"subss {},{}\n", dest.mem_display(opts), src.mem_display(opts))
+                }
+                fn fmul_s(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"mulss {},{}\n", dest.mem_display(opts), src.mem_display(opts))
+                }
+                fn fdiv_s(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"divss {},{}\n", dest.mem_display(opts), src.mem_display(opts))
+                }
+                fn fmov_s(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"movss {},{}\n", dest.mem_display(opts), src.mem_display(opts))
+                }
+                fn fmin(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"minsd {},{}\n", dest.mem_display(opts), src.mem_display(opts))
+                }
+                fn fmax(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"maxsd {},{}\n", dest.mem_display(opts), src.mem_display(opts))
+                }
+                fn fmin_s(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"minss {},{}\n", dest.mem_display(opts), src.mem_display(opts))
+                }
+                fn fmax_s(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"maxss {},{}\n", dest.mem_display(opts), src.mem_display(opts))
+                }
+                fn fsqrt(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"sqrtsd {},{}\n", dest.mem_display(opts), src.mem_display(opts))
+                }
+                fn fsqrt_s(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"sqrtss {},{}\n", dest.mem_display(opts), src.mem_display(opts))
+                }
+                fn fcvt_s_d(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"cvtsd2ss {},{}\n", dest.mem_display(opts), src.mem_display(opts))
+                }
+                fn fcvt_d_s(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"cvtss2sd {},{}\n", dest.mem_display(opts), src.mem_display(opts))
+                }
+                fn fmov_gp_to_d(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let xopts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"movq {},{}\n", dest.mem_display(xopts), src.mem_display(cfg.into()))
+                }
+                fn fmov_d_to_gp(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let xopts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"movq {},{}\n", dest.mem_display(cfg.into()), src.mem_display(xopts))
+                }
+                fn fmov_gp_to_s(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let xopts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"movd {},{}\n", dest.mem_display(xopts), src.mem_display(cfg.into()))
+                }
+                fn fmov_s_to_gp(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let xopts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"movd {},{}\n", dest.mem_display(cfg.into()), src.mem_display(xopts))
+                }
+                fn fcmp(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"ucomisd {},{}\n", a.mem_display(opts), b.mem_display(opts))
+                }
+                fn fcmp_s(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"ucomiss {},{}\n", a.mem_display(opts), b.mem_display(opts))
+                }
+                fn scvtf_d_x(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let xopts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"cvtsi2sd {},{}\n", dest.mem_display(xopts), src.mem_display(cfg.into()))
+                }
+                fn scvtf_d_w(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let xopts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"cvtsi2sd {},{}\n", dest.mem_display(xopts), src.mem_display(cfg.into()))
+                }
+                fn scvtf_s_x(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let xopts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"cvtsi2ss {},{}\n", dest.mem_display(xopts), src.mem_display(cfg.into()))
+                }
+                fn scvtf_s_w(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let xopts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"cvtsi2ss {},{}\n", dest.mem_display(xopts), src.mem_display(cfg.into()))
+                }
+                fn fcvtzs_x_d(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let xopts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"cvttsd2si {},{}\n", dest.mem_display(cfg.into()), src.mem_display(xopts))
+                }
+                fn fcvtzs_w_d(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let xopts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"cvttsd2si {},{}\n", dest.mem_display(cfg.into()), src.mem_display(xopts))
+                }
+                fn fcvtzs_x_s(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let xopts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"cvttss2si {},{}\n", dest.mem_display(cfg.into()), src.mem_display(xopts))
+                }
+                fn fcvtzs_w_s(&mut self, _ctx: &mut Context, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let xopts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Xmm);
+                    $crate::__::core::write!(self,"cvttss2si {},{}\n", dest.mem_display(cfg.into()), src.mem_display(xopts))
+                }
                 fn db(&mut self, _ctx: &mut Context, _cfg: $crate::X64Arch, bytes: &[u8]) -> $crate::__::core::result::Result<(), Self::Error>{
                     $crate::__::core::write!(self, ".byte ")?;
                     for (i, b) in bytes.iter().enumerate() {

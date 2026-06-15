@@ -617,6 +617,26 @@ fn reg_to_iced(r: Reg) -> iced_x86::Register {
     iced_x86::Register::try_from(idx + 53).unwrap_or(iced_x86::Register::RAX)
 }
 
+fn xmm_to_iced(r: Reg) -> iced_x86::Register {
+    let n = if r.0 == 255 { 15usize } else { r.0 as usize };
+    iced_x86::Register::try_from((iced_x86::Register::XMM0 as usize) + n)
+        .unwrap_or(iced_x86::Register::XMM0)
+}
+
+fn reg_to_iced32(r: Reg) -> iced_x86::Register {
+    let n = if r.0 == 255 { 15usize } else { r.0 as usize };
+    iced_x86::Register::try_from((iced_x86::Register::EAX as usize) + n)
+        .unwrap_or(iced_x86::Register::EAX)
+}
+
+/// Extract the raw blitz `Reg` from a register-class arg, if it is one.
+fn arg_reg(mk: &MemArgKind<ArgKind>) -> Option<Reg> {
+    match mk {
+        MemArgKind::NoMem(ArgKind::Reg { reg, .. }) => Some(*reg),
+        _ => None,
+    }
+}
+
 fn reg_to_iced_sized(r: Reg, size: MemorySize) -> iced_x86::Register {
     // For 8-bit sub-registers the iced discriminants differ from 64-bit:
     //   AL=1, CL=2, DL=3, BL=4 (Reg 0-3: offset +1)
@@ -833,6 +853,59 @@ impl<L> IcedWriter<L> {
             }
             _ => r, // _64 or unknown: unchanged
         }
+    }
+
+    /// Emit an XMM binary op `code dest, src` where `dest` is an XMM register and
+    /// `src` is an XMM register or a memory source.
+    fn fp_xmm_binop(
+        &mut self,
+        code: iced_x86::Code,
+        dest: &(dyn crate::out::arg::MemArg + '_),
+        src: &(dyn crate::out::arg::MemArg + '_),
+    ) -> Result<(), core::fmt::Error> {
+        let dmk = dest.concrete_mem_kind();
+        let Some(d) = arg_reg(&dmk) else { return Ok(()); };
+        let dr = xmm_to_iced(d);
+        let smk = src.concrete_mem_kind();
+        let instr = match arg_reg(&smk) {
+            Some(s) => iced_x86::Instruction::with2(code, dr, xmm_to_iced(s))
+                .unwrap_or_else(|e| panic!("iced: {e}")),
+            None => match mem_kind_to_iced(&smk) {
+                IcedOp::Mem(sm, _) => iced_x86::Instruction::with2(code, dr, sm.clone())
+                    .unwrap_or_else(|e| panic!("iced: {e}")),
+                _ => return Ok(()),
+            },
+        };
+        self.encode_instr(instr)
+    }
+
+    /// Emit an XMM move. `reg_code` is used for `xmm <- xmm/mem`, `mem_code` for
+    /// `mem <- xmm`. Both register operands are XMM.
+    fn fp_xmm_mov(
+        &mut self,
+        reg_code: iced_x86::Code,
+        mem_code: iced_x86::Code,
+        dest: &(dyn crate::out::arg::MemArg + '_),
+        src: &(dyn crate::out::arg::MemArg + '_),
+    ) -> Result<(), core::fmt::Error> {
+        let dmk = dest.concrete_mem_kind();
+        let smk = src.concrete_mem_kind();
+        let instr = match (arg_reg(&dmk), arg_reg(&smk)) {
+            (Some(d), Some(s)) => iced_x86::Instruction::with2(reg_code, xmm_to_iced(d), xmm_to_iced(s))
+                .unwrap_or_else(|e| panic!("iced: {e}")),
+            (Some(d), None) => match mem_kind_to_iced(&smk) {
+                IcedOp::Mem(sm, _) => iced_x86::Instruction::with2(reg_code, xmm_to_iced(d), sm.clone())
+                    .unwrap_or_else(|e| panic!("iced: {e}")),
+                _ => return Ok(()),
+            },
+            (None, Some(s)) => match mem_kind_to_iced(&dmk) {
+                IcedOp::Mem(dm, _) => iced_x86::Instruction::with2(mem_code, dm.clone(), xmm_to_iced(s))
+                    .unwrap_or_else(|e| panic!("iced: {e}")),
+                _ => return Ok(()),
+            },
+            _ => return Ok(()),
+        };
+        self.encode_instr(instr)
     }
 }
 
@@ -1336,62 +1409,158 @@ impl<L, Context> crate::out::WriterCore<Context> for IcedWriter<L> {
     }
 
     fn fadd(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
-        let d = mem_kind_to_iced(&dest.concrete_mem_kind());
-        let s = mem_kind_to_iced(&src.concrete_mem_kind());
-        let dr = Self::op_to_reg(&d);
-        let instr = match &s {
-            IcedOp::Reg(sr, _) => iced_x86::Instruction::with2(iced_x86::Code::Addsd_xmm_xmmm64, dr, *sr).unwrap_or_else(|e| panic!("iced: {e}")),
-            IcedOp::Mem(sm, _) => iced_x86::Instruction::with2(iced_x86::Code::Addsd_xmm_xmmm64, dr, sm.clone()).unwrap_or_else(|e| panic!("iced: {e}")),
-            _ => return Ok(()),
-        };
-        self.encode_instr(instr)
+        self.fp_xmm_binop(iced_x86::Code::Addsd_xmm_xmmm64, dest, src)
     }
 
     fn fsub(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
-        let d = mem_kind_to_iced(&dest.concrete_mem_kind());
-        let s = mem_kind_to_iced(&src.concrete_mem_kind());
-        let dr = Self::op_to_reg(&d);
-        let instr = match &s {
-            IcedOp::Reg(sr, _) => iced_x86::Instruction::with2(iced_x86::Code::Subsd_xmm_xmmm64, dr, *sr).unwrap_or_else(|e| panic!("iced: {e}")),
-            IcedOp::Mem(sm, _) => iced_x86::Instruction::with2(iced_x86::Code::Subsd_xmm_xmmm64, dr, sm.clone()).unwrap_or_else(|e| panic!("iced: {e}")),
-            _ => return Ok(()),
-        };
-        self.encode_instr(instr)
+        self.fp_xmm_binop(iced_x86::Code::Subsd_xmm_xmmm64, dest, src)
     }
 
     fn fmul(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
-        let d = mem_kind_to_iced(&dest.concrete_mem_kind());
-        let s = mem_kind_to_iced(&src.concrete_mem_kind());
-        let dr = Self::op_to_reg(&d);
-        let instr = match &s {
-            IcedOp::Reg(sr, _) => iced_x86::Instruction::with2(iced_x86::Code::Mulsd_xmm_xmmm64, dr, *sr).unwrap_or_else(|e| panic!("iced: {e}")),
-            IcedOp::Mem(sm, _) => iced_x86::Instruction::with2(iced_x86::Code::Mulsd_xmm_xmmm64, dr, sm.clone()).unwrap_or_else(|e| panic!("iced: {e}")),
-            _ => return Ok(()),
-        };
-        self.encode_instr(instr)
+        self.fp_xmm_binop(iced_x86::Code::Mulsd_xmm_xmmm64, dest, src)
     }
 
     fn fdiv(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
-        let d = mem_kind_to_iced(&dest.concrete_mem_kind());
-        let s = mem_kind_to_iced(&src.concrete_mem_kind());
-        let dr = Self::op_to_reg(&d);
-        let instr = match &s {
-            IcedOp::Reg(sr, _) => iced_x86::Instruction::with2(iced_x86::Code::Divsd_xmm_xmmm64, dr, *sr).unwrap_or_else(|e| panic!("iced: {e}")),
-            IcedOp::Mem(sm, _) => iced_x86::Instruction::with2(iced_x86::Code::Divsd_xmm_xmmm64, dr, sm.clone()).unwrap_or_else(|e| panic!("iced: {e}")),
-            _ => return Ok(()),
-        };
-        self.encode_instr(instr)
+        self.fp_xmm_binop(iced_x86::Code::Divsd_xmm_xmmm64, dest, src)
     }
 
     fn fmov(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
-        let d = mem_kind_to_iced(&dest.concrete_mem_kind());
-        let s = mem_kind_to_iced(&src.concrete_mem_kind());
-        let instr = match (&d, &s) {
-            (IcedOp::Reg(dr, _), IcedOp::Reg(sr, _)) => iced_x86::Instruction::with2(iced_x86::Code::Movsd_xmm_xmmm64, *dr, *sr).unwrap_or_else(|e| panic!("iced: {e}")),
-            (IcedOp::Reg(dr, _), IcedOp::Mem(sm, _)) => iced_x86::Instruction::with2(iced_x86::Code::Movsd_xmm_xmmm64, *dr, sm.clone()).unwrap_or_else(|e| panic!("iced: {e}")),
-            (IcedOp::Mem(dm, _), IcedOp::Reg(sr, _)) => iced_x86::Instruction::with2(iced_x86::Code::Movsd_xmmm64_xmm, dm.clone(), *sr).unwrap_or_else(|e| panic!("iced: {e}")),
-            _ => return Ok(()),
-        };
+        self.fp_xmm_mov(iced_x86::Code::Movsd_xmm_xmmm64, iced_x86::Code::Movsd_xmmm64_xmm, dest, src)
+    }
+
+    fn fadd_s(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        self.fp_xmm_binop(iced_x86::Code::Addss_xmm_xmmm32, dest, src)
+    }
+
+    fn fsub_s(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        self.fp_xmm_binop(iced_x86::Code::Subss_xmm_xmmm32, dest, src)
+    }
+
+    fn fmul_s(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        self.fp_xmm_binop(iced_x86::Code::Mulss_xmm_xmmm32, dest, src)
+    }
+
+    fn fdiv_s(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        self.fp_xmm_binop(iced_x86::Code::Divss_xmm_xmmm32, dest, src)
+    }
+
+    fn fmov_s(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        self.fp_xmm_mov(iced_x86::Code::Movss_xmm_xmmm32, iced_x86::Code::Movss_xmmm32_xmm, dest, src)
+    }
+
+    fn fmin(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        self.fp_xmm_binop(iced_x86::Code::Minsd_xmm_xmmm64, dest, src)
+    }
+
+    fn fmax(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        self.fp_xmm_binop(iced_x86::Code::Maxsd_xmm_xmmm64, dest, src)
+    }
+
+    fn fmin_s(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        self.fp_xmm_binop(iced_x86::Code::Minss_xmm_xmmm32, dest, src)
+    }
+
+    fn fmax_s(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        self.fp_xmm_binop(iced_x86::Code::Maxss_xmm_xmmm32, dest, src)
+    }
+
+    fn fsqrt(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        self.fp_xmm_binop(iced_x86::Code::Sqrtsd_xmm_xmmm64, dest, src)
+    }
+
+    fn fsqrt_s(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        self.fp_xmm_binop(iced_x86::Code::Sqrtss_xmm_xmmm32, dest, src)
+    }
+
+    fn fcvt_s_d(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        self.fp_xmm_binop(iced_x86::Code::Cvtsd2ss_xmm_xmmm64, dest, src)
+    }
+
+    fn fcvt_d_s(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        self.fp_xmm_binop(iced_x86::Code::Cvtss2sd_xmm_xmmm32, dest, src)
+    }
+
+    fn fmov_gp_to_d(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        let (Some(d), Some(s)) = (arg_reg(&dest.concrete_mem_kind()), arg_reg(&src.concrete_mem_kind())) else { return Ok(()); };
+        let instr = iced_x86::Instruction::with2(iced_x86::Code::Movq_xmm_rm64, xmm_to_iced(d), reg_to_iced(s)).unwrap_or_else(|e| panic!("iced: {e}"));
+        self.encode_instr(instr)
+    }
+
+    fn fmov_d_to_gp(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        let (Some(d), Some(s)) = (arg_reg(&dest.concrete_mem_kind()), arg_reg(&src.concrete_mem_kind())) else { return Ok(()); };
+        let instr = iced_x86::Instruction::with2(iced_x86::Code::Movq_rm64_xmm, reg_to_iced(d), xmm_to_iced(s)).unwrap_or_else(|e| panic!("iced: {e}"));
+        self.encode_instr(instr)
+    }
+
+    fn fmov_gp_to_s(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        let (Some(d), Some(s)) = (arg_reg(&dest.concrete_mem_kind()), arg_reg(&src.concrete_mem_kind())) else { return Ok(()); };
+        let instr = iced_x86::Instruction::with2(iced_x86::Code::Movd_xmm_rm32, xmm_to_iced(d), reg_to_iced32(s)).unwrap_or_else(|e| panic!("iced: {e}"));
+        self.encode_instr(instr)
+    }
+
+    fn fmov_s_to_gp(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        let (Some(d), Some(s)) = (arg_reg(&dest.concrete_mem_kind()), arg_reg(&src.concrete_mem_kind())) else { return Ok(()); };
+        let instr = iced_x86::Instruction::with2(iced_x86::Code::Movd_rm32_xmm, reg_to_iced32(d), xmm_to_iced(s)).unwrap_or_else(|e| panic!("iced: {e}"));
+        self.encode_instr(instr)
+    }
+
+    fn fcmp(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, a: &(dyn crate::out::arg::MemArg + '_), b: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        let (Some(a), Some(b)) = (arg_reg(&a.concrete_mem_kind()), arg_reg(&b.concrete_mem_kind())) else { return Ok(()); };
+        let instr = iced_x86::Instruction::with2(iced_x86::Code::Ucomisd_xmm_xmmm64, xmm_to_iced(a), xmm_to_iced(b)).unwrap_or_else(|e| panic!("iced: {e}"));
+        self.encode_instr(instr)
+    }
+
+    fn fcmp_s(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, a: &(dyn crate::out::arg::MemArg + '_), b: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        let (Some(a), Some(b)) = (arg_reg(&a.concrete_mem_kind()), arg_reg(&b.concrete_mem_kind())) else { return Ok(()); };
+        let instr = iced_x86::Instruction::with2(iced_x86::Code::Ucomiss_xmm_xmmm32, xmm_to_iced(a), xmm_to_iced(b)).unwrap_or_else(|e| panic!("iced: {e}"));
+        self.encode_instr(instr)
+    }
+
+    fn scvtf_d_x(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        let (Some(d), Some(s)) = (arg_reg(&dest.concrete_mem_kind()), arg_reg(&src.concrete_mem_kind())) else { return Ok(()); };
+        let instr = iced_x86::Instruction::with2(iced_x86::Code::Cvtsi2sd_xmm_rm64, xmm_to_iced(d), reg_to_iced(s)).unwrap_or_else(|e| panic!("iced: {e}"));
+        self.encode_instr(instr)
+    }
+
+    fn scvtf_d_w(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        let (Some(d), Some(s)) = (arg_reg(&dest.concrete_mem_kind()), arg_reg(&src.concrete_mem_kind())) else { return Ok(()); };
+        let instr = iced_x86::Instruction::with2(iced_x86::Code::Cvtsi2sd_xmm_rm32, xmm_to_iced(d), reg_to_iced32(s)).unwrap_or_else(|e| panic!("iced: {e}"));
+        self.encode_instr(instr)
+    }
+
+    fn scvtf_s_x(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        let (Some(d), Some(s)) = (arg_reg(&dest.concrete_mem_kind()), arg_reg(&src.concrete_mem_kind())) else { return Ok(()); };
+        let instr = iced_x86::Instruction::with2(iced_x86::Code::Cvtsi2ss_xmm_rm64, xmm_to_iced(d), reg_to_iced(s)).unwrap_or_else(|e| panic!("iced: {e}"));
+        self.encode_instr(instr)
+    }
+
+    fn scvtf_s_w(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        let (Some(d), Some(s)) = (arg_reg(&dest.concrete_mem_kind()), arg_reg(&src.concrete_mem_kind())) else { return Ok(()); };
+        let instr = iced_x86::Instruction::with2(iced_x86::Code::Cvtsi2ss_xmm_rm32, xmm_to_iced(d), reg_to_iced32(s)).unwrap_or_else(|e| panic!("iced: {e}"));
+        self.encode_instr(instr)
+    }
+
+    fn fcvtzs_x_d(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        let (Some(d), Some(s)) = (arg_reg(&dest.concrete_mem_kind()), arg_reg(&src.concrete_mem_kind())) else { return Ok(()); };
+        let instr = iced_x86::Instruction::with2(iced_x86::Code::Cvttsd2si_r64_xmmm64, reg_to_iced(d), xmm_to_iced(s)).unwrap_or_else(|e| panic!("iced: {e}"));
+        self.encode_instr(instr)
+    }
+
+    fn fcvtzs_w_d(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        let (Some(d), Some(s)) = (arg_reg(&dest.concrete_mem_kind()), arg_reg(&src.concrete_mem_kind())) else { return Ok(()); };
+        let instr = iced_x86::Instruction::with2(iced_x86::Code::Cvttsd2si_r32_xmmm64, reg_to_iced32(d), xmm_to_iced(s)).unwrap_or_else(|e| panic!("iced: {e}"));
+        self.encode_instr(instr)
+    }
+
+    fn fcvtzs_x_s(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        let (Some(d), Some(s)) = (arg_reg(&dest.concrete_mem_kind()), arg_reg(&src.concrete_mem_kind())) else { return Ok(()); };
+        let instr = iced_x86::Instruction::with2(iced_x86::Code::Cvttss2si_r64_xmmm32, reg_to_iced(d), xmm_to_iced(s)).unwrap_or_else(|e| panic!("iced: {e}"));
+        self.encode_instr(instr)
+    }
+
+    fn fcvtzs_w_s(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dest: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        let (Some(d), Some(s)) = (arg_reg(&dest.concrete_mem_kind()), arg_reg(&src.concrete_mem_kind())) else { return Ok(()); };
+        let instr = iced_x86::Instruction::with2(iced_x86::Code::Cvttss2si_r32_xmmm32, reg_to_iced32(d), xmm_to_iced(s)).unwrap_or_else(|e| panic!("iced: {e}"));
         self.encode_instr(instr)
     }
 
@@ -1737,6 +1906,44 @@ mod tests {
         let (bytes, labels) = w.into_parts();
         assert_eq!(bytes.len(), 3);
         assert_eq!(labels[&99u32], 2);
+    }
+
+    #[test]
+    fn fp_emitters_match_clang_encodings() {
+        // Ground truth: each instruction assembled with `clang -arch x86_64`.
+        // reg0 -> XMM0/RAX/EAX, reg1 -> XMM1; the opcode/method picks the file.
+        use crate::out::WriterCore as _;
+        let arch = crate::X64Arch::default();
+        let reg = |n: u8| {
+            MemArgKind::NoMem(ArgKind::Reg { reg: Reg(n), size: MemorySize::_64 })
+        };
+        let r0 = reg(0);
+        let r1 = reg(1);
+        macro_rules! one {
+            ($m:ident ( $($a:expr),* ) => $bytes:expr) => {{
+                let mut w: IcedWriter<u32> = IcedWriter::new(0);
+                let mut ctx = ();
+                w.$m(&mut ctx, arch $(, $a)*).unwrap();
+                let (bytes, _labels) = w.into_parts();
+                assert_eq!(&bytes[..], &$bytes[..], concat!(stringify!($m), " encoding mismatch"));
+            }};
+        }
+        one!(fadd(&r0, &r1) => [0xf2, 0x0f, 0x58, 0xc1]);
+        one!(fadd_s(&r0, &r1) => [0xf3, 0x0f, 0x58, 0xc1]);
+        one!(fmov_gp_to_d(&r0, &r0) => [0x66, 0x48, 0x0f, 0x6e, 0xc0]);
+        one!(fmov_d_to_gp(&r0, &r0) => [0x66, 0x48, 0x0f, 0x7e, 0xc0]);
+        one!(fmov_gp_to_s(&r0, &r0) => [0x66, 0x0f, 0x6e, 0xc0]);
+        one!(fmov_s_to_gp(&r0, &r0) => [0x66, 0x0f, 0x7e, 0xc0]);
+        one!(fsqrt(&r0, &r1) => [0xf2, 0x0f, 0x51, 0xc1]);
+        one!(fmin(&r0, &r1) => [0xf2, 0x0f, 0x5d, 0xc1]);
+        one!(fmax(&r0, &r1) => [0xf2, 0x0f, 0x5f, 0xc1]);
+        one!(fcmp(&r0, &r1) => [0x66, 0x0f, 0x2e, 0xc1]);
+        one!(scvtf_d_x(&r0, &r0) => [0xf2, 0x48, 0x0f, 0x2a, 0xc0]);
+        one!(scvtf_d_w(&r0, &r0) => [0xf2, 0x0f, 0x2a, 0xc0]);
+        one!(fcvtzs_x_d(&r0, &r0) => [0xf2, 0x48, 0x0f, 0x2c, 0xc0]);
+        one!(fcvtzs_w_d(&r0, &r0) => [0xf2, 0x0f, 0x2c, 0xc0]);
+        one!(fcvt_d_s(&r0, &r1) => [0xf3, 0x0f, 0x5a, 0xc1]); // cvtss2sd
+        one!(fcvt_s_d(&r0, &r1) => [0xf2, 0x0f, 0x5a, 0xc1]); // cvtsd2ss
     }
 
     #[test]

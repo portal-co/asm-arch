@@ -547,6 +547,35 @@ pub trait Writer<L, Context>: WriterCore<Context> {
         todo!("adr_label not implemented")
     }
 
+    /// Emits an ADRP instruction loading the 4KB-page address of a label
+    /// (`adrp Xd, label@PAGE`). Pairs with [`add_lo12_label`](Self::add_lo12_label)
+    /// to form a full ±4GB external-symbol address; used where a single ADR
+    /// (±1MB, and unrepresentable as a Mach-O relocation) is insufficient.
+    #[track_caller]
+    fn adrp_label(
+        &mut self,
+        ctx: &mut Context,
+        _cfg: crate::AArch64Arch,
+        _dest: &(dyn MemArg + '_),
+        _label: L,
+    ) -> Result<(), Self::Error> {
+        todo!("adrp_label not implemented")
+    }
+
+    /// Emits `add Xd, Xn, #label@PAGEOFF` — the low-12-bits companion to
+    /// [`adrp_label`](Self::adrp_label).
+    #[track_caller]
+    fn add_lo12_label(
+        &mut self,
+        ctx: &mut Context,
+        _cfg: crate::AArch64Arch,
+        _dest: &(dyn MemArg + '_),
+        _src: &(dyn MemArg + '_),
+        _label: L,
+    ) -> Result<(), Self::Error> {
+        todo!("add_lo12_label not implemented")
+    }
+
     /// Emits a B (branch) instruction to a label.
     #[track_caller]
     fn b_label(
@@ -707,6 +736,12 @@ macro_rules! writer_dispatch {
                     }
                     fn adr_label(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), label: $l) -> $crate::__::core::result::Result<(), Self::Error> {
                        <$wrapped as $crate::out::Writer<$l, $ctx>>::adr_label(&mut **self, ctx, cfg, dest, label)
+                    }
+                    fn adrp_label(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), label: $l) -> $crate::__::core::result::Result<(), Self::Error> {
+                       <$wrapped as $crate::out::Writer<$l, $ctx>>::adrp_label(&mut **self, ctx, cfg, dest, label)
+                    }
+                    fn add_lo12_label(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_), label: $l) -> $crate::__::core::result::Result<(), Self::Error> {
+                       <$wrapped as $crate::out::Writer<$l, $ctx>>::add_lo12_label(&mut **self, ctx, cfg, dest, src, label)
                     }
                     fn b_label(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, label: $l) -> $crate::__::core::result::Result<(), Self::Error> {
                         <$wrapped as $crate::out::Writer<$l, $ctx>>::b_label(&mut **self, ctx, cfg, label)

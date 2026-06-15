@@ -60,6 +60,10 @@ fn lit_value(arg: &dyn MemArg) -> Option<u64> {
 enum AArch64FixupKind {
     /// ADR Xd, #imm21 — need `rd` to re-encode.
     Adr { rd: u32 },
+    /// ADRP Xd, label@PAGE — external only (resolved by the linker).
+    AdrpPage,
+    /// ADD Xd, Xn, #label@PAGEOFF — external only (resolved by the linker).
+    AddLo12,
     /// B #imm26 — unconditional branch.
     B,
     /// BL #imm26 — branch-with-link.
@@ -79,6 +83,10 @@ pub enum AsmRelocKind {
     A64Jump26,
     /// `ADR` PC-relative address → `R_AARCH64_ADR_PREL_LO21`.
     A64AdrPrel21,
+    /// `ADRP` page address → `R_AARCH64_ADR_PREL_PG_HI21` / `ARM64_RELOC_PAGE21`.
+    A64AdrpPage21,
+    /// `ADD` low-12-bits → `R_AARCH64_ADD_ABS_LO12_NC` / `ARM64_RELOC_PAGEOFF12`.
+    A64AddAbsLo12,
     /// `B.cond` conditional branch → `R_AARCH64_CONDBR19`.
     A64CondBr19,
 }
@@ -112,6 +120,8 @@ impl AArch64FixupKind {
     fn reloc_kind(&self) -> AsmRelocKind {
         match self {
             AArch64FixupKind::Adr { .. } => AsmRelocKind::A64AdrPrel21,
+            AArch64FixupKind::AdrpPage => AsmRelocKind::A64AdrpPage21,
+            AArch64FixupKind::AddLo12 => AsmRelocKind::A64AddAbsLo12,
             AArch64FixupKind::B => AsmRelocKind::A64Jump26,
             AArch64FixupKind::Bl => AsmRelocKind::A64Call26,
             AArch64FixupKind::BCond { .. } => AsmRelocKind::A64CondBr19,
@@ -143,6 +153,12 @@ impl<L> AArch64Fixup<L> {
                 // B.cond: 19-bit signed offset in bits [23:5], cond in bits [3:0].
                 let imm19 = ((delta / 4) as u32) & 0x7_FFFF;
                 0x5400_0000 | (imm19 << 5) | (*cond as u32)
+            }
+            // ADRP/ADD page-relative addressing depends on the runtime load
+            // address, so it is only emitted for *external* symbols (resolved by
+            // the linker) and never resolved internally via `set_label`.
+            AArch64FixupKind::AdrpPage | AArch64FixupKind::AddLo12 => {
+                panic!("ADRP/ADD label fixups are external-only and cannot be resolved in-buffer")
             }
         };
         buf[self.instr_offset..self.instr_offset + 4].copy_from_slice(&word.to_le_bytes());
@@ -762,6 +778,38 @@ impl<L: Ord, Context> crate::out::Writer<L, Context> for AArch64Writer<L> {
         Ok(())
     }
 
+    fn adrp_label(
+        &mut self,
+        _ctx: &mut Context,
+        _cfg: crate::AArch64Arch,
+        dest: &(dyn crate::out::MemArg + '_),
+        label: L,
+    ) -> Result<(), Self::Error> {
+        // ADRP is page-relative and load-address-dependent, so it is always
+        // emitted with a zero immediate and a relocation (external symbols only).
+        let rd = to_reg(dest);
+        let instr_offset = self.buf.len();
+        self.emit(0x9000_0000 | rd); // ADRP Xd, #0
+        self.pending_fixups.push(AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::AdrpPage });
+        Ok(())
+    }
+
+    fn add_lo12_label(
+        &mut self,
+        _ctx: &mut Context,
+        _cfg: crate::AArch64Arch,
+        dest: &(dyn crate::out::MemArg + '_),
+        src: &(dyn crate::out::MemArg + '_),
+        label: L,
+    ) -> Result<(), Self::Error> {
+        let rd = to_reg(dest);
+        let rn = to_reg(src);
+        let instr_offset = self.buf.len();
+        self.emit(0x9100_0000 | (rn << 5) | rd); // ADD Xd, Xn, #0
+        self.pending_fixups.push(AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::AddLo12 });
+        Ok(())
+    }
+
     fn b_label(
         &mut self,
         _ctx: &mut Context,
@@ -845,6 +893,26 @@ mod tests {
         let (bytes, labels) = w.into_parts();
         assert_eq!(bytes.len(), 12);
         assert_eq!(labels[&42u32], 8);
+    }
+
+    #[test]
+    fn adrp_add_emit_opcodes_and_relocs() {
+        let arch = crate::AArch64Arch::default();
+        let mut ctx = ();
+        let mut w: AArch64Writer<u32> = AArch64Writer::new();
+        let x9 = MemArgKind::NoMem(ArgKind::Reg {
+            reg: portal_pc_asm_common::types::reg::Reg(9),
+            size: MemorySize::_64,
+        });
+        w.adrp_label(&mut ctx, arch, &x9, 7u32).unwrap();
+        w.add_lo12_label(&mut ctx, arch, &x9, &x9, 7u32).unwrap();
+        let (bytes, _labels, relocs) = w.into_parts_with_relocs();
+        // ADRP x9, #0 = 0x90000009 ; ADD x9, x9, #0 = 0x91000129 (little-endian).
+        assert_eq!(&bytes[0..4], &0x9000_0009u32.to_le_bytes());
+        assert_eq!(&bytes[4..8], &0x9100_0129u32.to_le_bytes());
+        assert_eq!(relocs.len(), 2);
+        assert_eq!(relocs[0].kind, AsmRelocKind::A64AdrpPage21);
+        assert_eq!(relocs[1].kind, AsmRelocKind::A64AddAbsLo12);
     }
 
     #[test]

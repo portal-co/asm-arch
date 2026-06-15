@@ -273,6 +273,17 @@ macro_rules! writers {
                     $crate::__::core::write!(self,"adr {dest}, {label}\n")
                 }
 
+                fn adrp_label(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), label: L) -> $crate::__::core::result::Result<(),Self::Error>{
+                    let dest = dest.mem_display(cfg.into());
+                    $crate::__::core::write!(self,"adrp {dest}, {label}@PAGE\n")
+                }
+
+                fn add_lo12_label(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_), label: L) -> $crate::__::core::result::Result<(),Self::Error>{
+                    let dest = dest.mem_display(cfg.into());
+                    let src = src.mem_display(cfg.into());
+                    $crate::__::core::write!(self,"add {dest}, {src}, {label}@PAGEOFF\n")
+                }
+
                 fn b_label(&mut self, _ctx: &mut Context, _cfg: $crate::AArch64Arch, label: L) -> $crate::__::core::result::Result<(),Self::Error>{
                     $crate::__::core::write!(self,"b {label}\n")
                 }

@@ -261,6 +261,260 @@ macro_rules! writers {
                     let src = src.mem_display(opts);
                     $crate::__::core::write!(self,"fmov {dest}, {src}\n")
                 }
+
+                fn fadd_s(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let (dest, a, b) = (dest.mem_display(opts), a.mem_display(opts), b.mem_display(opts));
+                    $crate::__::core::write!(self,"fadd {dest}, {a}, {b}\n")
+                }
+
+                fn fsub_s(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let (dest, a, b) = (dest.mem_display(opts), a.mem_display(opts), b.mem_display(opts));
+                    $crate::__::core::write!(self,"fsub {dest}, {a}, {b}\n")
+                }
+
+                fn fmul_s(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let (dest, a, b) = (dest.mem_display(opts), a.mem_display(opts), b.mem_display(opts));
+                    $crate::__::core::write!(self,"fmul {dest}, {a}, {b}\n")
+                }
+
+                fn fdiv_s(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let (dest, a, b) = (dest.mem_display(opts), a.mem_display(opts), b.mem_display(opts));
+                    $crate::__::core::write!(self,"fdiv {dest}, {a}, {b}\n")
+                }
+
+                fn fmax(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let (dest, a, b) = (dest.mem_display(opts), a.mem_display(opts), b.mem_display(opts));
+                    $crate::__::core::write!(self,"fmax {dest}, {a}, {b}\n")
+                }
+
+                fn fmin(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let (dest, a, b) = (dest.mem_display(opts), a.mem_display(opts), b.mem_display(opts));
+                    $crate::__::core::write!(self,"fmin {dest}, {a}, {b}\n")
+                }
+
+                fn fmax_s(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let (dest, a, b) = (dest.mem_display(opts), a.mem_display(opts), b.mem_display(opts));
+                    $crate::__::core::write!(self,"fmax {dest}, {a}, {b}\n")
+                }
+
+                fn fmin_s(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let (dest, a, b) = (dest.mem_display(opts), a.mem_display(opts), b.mem_display(opts));
+                    $crate::__::core::write!(self,"fmin {dest}, {a}, {b}\n")
+                }
+
+                fn fmov_s(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let (dest, src) = (dest.mem_display(opts), src.mem_display(opts));
+                    $crate::__::core::write!(self,"fmov {dest}, {src}\n")
+                }
+
+                fn fmov_gp_to_d(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let fp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let gp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Gpr);
+                    let (dest, src) = (dest.mem_display(fp), src.mem_display(gp));
+                    $crate::__::core::write!(self,"fmov {dest}, {src}\n")
+                }
+
+                fn fmov_d_to_gp(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let fp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let gp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Gpr);
+                    let (dest, src) = (dest.mem_display(gp), src.mem_display(fp));
+                    $crate::__::core::write!(self,"fmov {dest}, {src}\n")
+                }
+
+                fn fmov_gp_to_s(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let fp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let gp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Gpr);
+                    let (dest, src) = (dest.mem_display(fp), src.mem_display(gp));
+                    $crate::__::core::write!(self,"fmov {dest}, {src}\n")
+                }
+
+                fn fmov_s_to_gp(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let fp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let gp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Gpr);
+                    let (dest, src) = (dest.mem_display(gp), src.mem_display(fp));
+                    $crate::__::core::write!(self,"fmov {dest}, {src}\n")
+                }
+
+                fn fsqrt(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let (dest, src) = (dest.mem_display(opts), src.mem_display(opts));
+                    $crate::__::core::write!(self,"fsqrt {dest}, {src}\n")
+                }
+
+                fn fabs(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let (dest, src) = (dest.mem_display(opts), src.mem_display(opts));
+                    $crate::__::core::write!(self,"fabs {dest}, {src}\n")
+                }
+
+                fn fneg(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let (dest, src) = (dest.mem_display(opts), src.mem_display(opts));
+                    $crate::__::core::write!(self,"fneg {dest}, {src}\n")
+                }
+
+                fn fsqrt_s(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let (dest, src) = (dest.mem_display(opts), src.mem_display(opts));
+                    $crate::__::core::write!(self,"fsqrt {dest}, {src}\n")
+                }
+
+                fn fabs_s(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let (dest, src) = (dest.mem_display(opts), src.mem_display(opts));
+                    $crate::__::core::write!(self,"fabs {dest}, {src}\n")
+                }
+
+                fn fneg_s(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let (dest, src) = (dest.mem_display(opts), src.mem_display(opts));
+                    $crate::__::core::write!(self,"fneg {dest}, {src}\n")
+                }
+
+                fn scvtf_d_x(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let fp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let gp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Gpr);
+                    let (dest, src) = (dest.mem_display(fp), src.mem_display(gp));
+                    $crate::__::core::write!(self,"scvtf {dest}, {src}\n")
+                }
+
+                fn scvtf_d_w(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let fp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let gp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Gpr);
+                    let (dest, src) = (dest.mem_display(fp), src.mem_display(gp));
+                    $crate::__::core::write!(self,"scvtf {dest}, {src}\n")
+                }
+
+                fn scvtf_s_x(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let fp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let gp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Gpr);
+                    let (dest, src) = (dest.mem_display(fp), src.mem_display(gp));
+                    $crate::__::core::write!(self,"scvtf {dest}, {src}\n")
+                }
+
+                fn scvtf_s_w(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let fp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let gp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Gpr);
+                    let (dest, src) = (dest.mem_display(fp), src.mem_display(gp));
+                    $crate::__::core::write!(self,"scvtf {dest}, {src}\n")
+                }
+
+                fn ucvtf_d_x(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let fp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let gp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Gpr);
+                    let (dest, src) = (dest.mem_display(fp), src.mem_display(gp));
+                    $crate::__::core::write!(self,"ucvtf {dest}, {src}\n")
+                }
+
+                fn ucvtf_d_w(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let fp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let gp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Gpr);
+                    let (dest, src) = (dest.mem_display(fp), src.mem_display(gp));
+                    $crate::__::core::write!(self,"ucvtf {dest}, {src}\n")
+                }
+
+                fn ucvtf_s_x(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let fp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let gp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Gpr);
+                    let (dest, src) = (dest.mem_display(fp), src.mem_display(gp));
+                    $crate::__::core::write!(self,"ucvtf {dest}, {src}\n")
+                }
+
+                fn ucvtf_s_w(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let fp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let gp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Gpr);
+                    let (dest, src) = (dest.mem_display(fp), src.mem_display(gp));
+                    $crate::__::core::write!(self,"ucvtf {dest}, {src}\n")
+                }
+
+                fn fcvtzs_x_d(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let fp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let gp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Gpr);
+                    let (dest, src) = (dest.mem_display(gp), src.mem_display(fp));
+                    $crate::__::core::write!(self,"fcvtzs {dest}, {src}\n")
+                }
+
+                fn fcvtzs_w_d(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let fp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let gp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Gpr);
+                    let (dest, src) = (dest.mem_display(gp), src.mem_display(fp));
+                    $crate::__::core::write!(self,"fcvtzs {dest}, {src}\n")
+                }
+
+                fn fcvtzs_x_s(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let fp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let gp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Gpr);
+                    let (dest, src) = (dest.mem_display(gp), src.mem_display(fp));
+                    $crate::__::core::write!(self,"fcvtzs {dest}, {src}\n")
+                }
+
+                fn fcvtzs_w_s(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let fp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let gp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Gpr);
+                    let (dest, src) = (dest.mem_display(gp), src.mem_display(fp));
+                    $crate::__::core::write!(self,"fcvtzs {dest}, {src}\n")
+                }
+
+                fn fcvtzu_x_d(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let fp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let gp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Gpr);
+                    let (dest, src) = (dest.mem_display(gp), src.mem_display(fp));
+                    $crate::__::core::write!(self,"fcvtzu {dest}, {src}\n")
+                }
+
+                fn fcvtzu_w_d(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let fp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let gp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Gpr);
+                    let (dest, src) = (dest.mem_display(gp), src.mem_display(fp));
+                    $crate::__::core::write!(self,"fcvtzu {dest}, {src}\n")
+                }
+
+                fn fcvtzu_x_s(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let fp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let gp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Gpr);
+                    let (dest, src) = (dest.mem_display(gp), src.mem_display(fp));
+                    $crate::__::core::write!(self,"fcvtzu {dest}, {src}\n")
+                }
+
+                fn fcvtzu_w_s(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let fp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let gp = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Gpr);
+                    let (dest, src) = (dest.mem_display(gp), src.mem_display(fp));
+                    $crate::__::core::write!(self,"fcvtzu {dest}, {src}\n")
+                }
+
+                fn fcvt_s_d(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let (dest, src) = (dest.mem_display(opts), src.mem_display(opts));
+                    $crate::__::core::write!(self,"fcvt {dest}, {src}\n")
+                }
+
+                fn fcvt_d_s(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let (dest, src) = (dest.mem_display(opts), src.mem_display(opts));
+                    $crate::__::core::write!(self,"fcvt {dest}, {src}\n")
+                }
+
+                fn fcmp(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let (a, b) = (a.mem_display(opts), b.mem_display(opts));
+                    $crate::__::core::write!(self,"fcmp {a}, {b}\n")
+                }
+
+                fn fcmp_s(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
+                    let (a, b) = (a.mem_display(opts), b.mem_display(opts));
+                    $crate::__::core::write!(self,"fcmp {a}, {b}\n")
+                }
             }
 
             impl<L: Display, Context> $crate::out::Writer<L, Context> for $ty {

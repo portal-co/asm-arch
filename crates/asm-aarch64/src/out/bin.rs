@@ -717,6 +717,201 @@ impl<L, Context> crate::out::WriterCore<Context> for AArch64Writer<L> {
         Ok(())
     }
 
+    fn fadd_s(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), a: &(dyn MemArg + '_), b: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E20_2800 | (to_reg(b) << 16) | (to_reg(a) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fsub_s(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), a: &(dyn MemArg + '_), b: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E20_3800 | (to_reg(b) << 16) | (to_reg(a) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fmul_s(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), a: &(dyn MemArg + '_), b: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E20_0800 | (to_reg(b) << 16) | (to_reg(a) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fdiv_s(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), a: &(dyn MemArg + '_), b: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E20_1800 | (to_reg(b) << 16) | (to_reg(a) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fmax(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), a: &(dyn MemArg + '_), b: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E60_4800 | (to_reg(b) << 16) | (to_reg(a) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fmin(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), a: &(dyn MemArg + '_), b: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E60_5800 | (to_reg(b) << 16) | (to_reg(a) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fmax_s(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), a: &(dyn MemArg + '_), b: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E20_4800 | (to_reg(b) << 16) | (to_reg(a) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fmin_s(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), a: &(dyn MemArg + '_), b: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E20_5800 | (to_reg(b) << 16) | (to_reg(a) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fmov_s(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E20_4000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fmov_gp_to_d(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x9E67_0000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fmov_d_to_gp(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x9E66_0000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fmov_gp_to_s(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E27_0000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fmov_s_to_gp(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E26_0000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fsqrt(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E61_C000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fabs(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E60_C000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fneg(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E61_4000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fsqrt_s(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E21_C000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fabs_s(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E20_C000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fneg_s(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E21_4000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn scvtf_d_x(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x9E62_0000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn scvtf_d_w(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E62_0000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn scvtf_s_x(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x9E22_0000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn scvtf_s_w(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E22_0000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn ucvtf_d_x(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x9E63_0000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn ucvtf_d_w(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E63_0000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn ucvtf_s_x(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x9E23_0000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn ucvtf_s_w(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E23_0000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fcvtzs_x_d(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x9E78_0000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fcvtzs_w_d(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E78_0000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fcvtzs_x_s(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x9E38_0000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fcvtzs_w_s(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E38_0000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fcvtzu_x_d(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x9E79_0000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fcvtzu_w_d(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E79_0000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fcvtzu_x_s(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x9E39_0000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fcvtzu_w_s(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E39_0000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fcvt_s_d(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E62_4000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fcvt_d_s(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E22_C000 | (to_reg(src) << 5) | to_reg(dest));
+        Ok(())
+    }
+
+    fn fcmp(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, a: &(dyn MemArg + '_), b: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E60_2000 | (to_reg(b) << 16) | (to_reg(a) << 5));
+        Ok(())
+    }
+
+    fn fcmp_s(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, a: &(dyn MemArg + '_), b: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        self.emit(0x1E20_2000 | (to_reg(b) << 16) | (to_reg(a) << 5));
+        Ok(())
+    }
+
     fn current_offset(&self) -> Option<usize> {
         Some(self.buf.len())
     }
@@ -893,6 +1088,83 @@ mod tests {
         let (bytes, labels) = w.into_parts();
         assert_eq!(bytes.len(), 12);
         assert_eq!(labels[&42u32], 8);
+    }
+
+    #[test]
+    fn fp_emitters_match_clang_encodings() {
+        // Ground truth: each instruction assembled with `clang -arch arm64` with
+        // the operands listed, little-endian. Register N is `Reg(N)` regardless of
+        // register class — the opcode selects Vn/Dn/Sn vs Xn/Wn.
+        use crate::out::WriterCore as _;
+        let arch = crate::AArch64Arch::default();
+        let reg = |n: u8| {
+            MemArgKind::NoMem(ArgKind::Reg {
+                reg: portal_pc_asm_common::types::reg::Reg(n),
+                size: MemorySize::_64,
+            })
+        };
+        let r0 = reg(0);
+        let r1 = reg(1);
+        let r2 = reg(2);
+        macro_rules! one {
+            ($m:ident ( $($a:expr),* ) => $word:expr) => {{
+                let mut w: AArch64Writer<u32> = AArch64Writer::new();
+                let mut ctx = ();
+                w.$m(&mut ctx, arch $(, $a)*).unwrap();
+                let (bytes, _labels) = w.into_parts();
+                assert_eq!(
+                    &bytes[0..4],
+                    &($word as u32).to_le_bytes(),
+                    concat!(stringify!($m), " encoding mismatch")
+                );
+            }};
+        }
+        // s0,s1,s2 / d0,d1,d2
+        one!(fadd_s(&r0, &r1, &r2) => 0x1e222820);
+        one!(fsub_s(&r0, &r1, &r2) => 0x1e223820);
+        one!(fmul_s(&r0, &r1, &r2) => 0x1e220820);
+        one!(fdiv_s(&r0, &r1, &r2) => 0x1e221820);
+        one!(fmax(&r0, &r1, &r2) => 0x1e624820);
+        one!(fmin(&r0, &r1, &r2) => 0x1e625820);
+        one!(fmax_s(&r0, &r1, &r2) => 0x1e224820);
+        one!(fmin_s(&r0, &r1, &r2) => 0x1e225820);
+        // moves d0/s0,x1/w1 etc.
+        one!(fmov_s(&r0, &r1) => 0x1e204020);
+        one!(fmov_gp_to_d(&r0, &r1) => 0x9e670020);
+        one!(fmov_d_to_gp(&r0, &r1) => 0x9e660020);
+        one!(fmov_gp_to_s(&r0, &r1) => 0x1e270020);
+        one!(fmov_s_to_gp(&r0, &r1) => 0x1e260020);
+        // unary
+        one!(fsqrt(&r0, &r1) => 0x1e61c020);
+        one!(fabs(&r0, &r1) => 0x1e60c020);
+        one!(fneg(&r0, &r1) => 0x1e614020);
+        one!(fsqrt_s(&r0, &r1) => 0x1e21c020);
+        one!(fabs_s(&r0, &r1) => 0x1e20c020);
+        one!(fneg_s(&r0, &r1) => 0x1e214020);
+        // compare (a=d1/s1, b=d2/s2)
+        one!(fcmp(&r1, &r2) => 0x1e622020);
+        one!(fcmp_s(&r1, &r2) => 0x1e222020);
+        // int -> fp
+        one!(scvtf_d_x(&r0, &r1) => 0x9e620020);
+        one!(scvtf_d_w(&r0, &r1) => 0x1e620020);
+        one!(scvtf_s_x(&r0, &r1) => 0x9e220020);
+        one!(scvtf_s_w(&r0, &r1) => 0x1e220020);
+        one!(ucvtf_d_x(&r0, &r1) => 0x9e630020);
+        one!(ucvtf_d_w(&r0, &r1) => 0x1e630020);
+        one!(ucvtf_s_x(&r0, &r1) => 0x9e230020);
+        one!(ucvtf_s_w(&r0, &r1) => 0x1e230020);
+        // fp -> int (truncating)
+        one!(fcvtzs_x_d(&r0, &r1) => 0x9e780020);
+        one!(fcvtzs_w_d(&r0, &r1) => 0x1e780020);
+        one!(fcvtzs_x_s(&r0, &r1) => 0x9e380020);
+        one!(fcvtzs_w_s(&r0, &r1) => 0x1e380020);
+        one!(fcvtzu_x_d(&r0, &r1) => 0x9e790020);
+        one!(fcvtzu_w_d(&r0, &r1) => 0x1e790020);
+        one!(fcvtzu_x_s(&r0, &r1) => 0x9e390020);
+        one!(fcvtzu_w_s(&r0, &r1) => 0x1e390020);
+        // fp <-> fp width
+        one!(fcvt_s_d(&r0, &r1) => 0x1e624020);
+        one!(fcvt_d_s(&r0, &r1) => 0x1e22c020);
     }
 
     #[test]

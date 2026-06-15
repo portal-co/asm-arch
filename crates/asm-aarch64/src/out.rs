@@ -498,6 +498,240 @@ pub trait WriterCore<Context> {
         todo!("fmov instruction not implemented")
     }
 
+    /// Emits a FADD (single-precision) instruction.
+    #[track_caller]
+    fn fadd_s(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _a: &(dyn MemArg + '_), _b: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fadd_s instruction not implemented")
+    }
+
+    /// Emits a FSUB (single-precision) instruction.
+    #[track_caller]
+    fn fsub_s(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _a: &(dyn MemArg + '_), _b: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fsub_s instruction not implemented")
+    }
+
+    /// Emits a FMUL (single-precision) instruction.
+    #[track_caller]
+    fn fmul_s(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _a: &(dyn MemArg + '_), _b: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fmul_s instruction not implemented")
+    }
+
+    /// Emits a FDIV (single-precision) instruction.
+    #[track_caller]
+    fn fdiv_s(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _a: &(dyn MemArg + '_), _b: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fdiv_s instruction not implemented")
+    }
+
+    /// Emits a FMAX (double-precision) instruction.
+    #[track_caller]
+    fn fmax(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _a: &(dyn MemArg + '_), _b: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fmax instruction not implemented")
+    }
+
+    /// Emits a FMIN (double-precision) instruction.
+    #[track_caller]
+    fn fmin(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _a: &(dyn MemArg + '_), _b: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fmin instruction not implemented")
+    }
+
+    /// Emits a FMAX (single-precision) instruction.
+    #[track_caller]
+    fn fmax_s(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _a: &(dyn MemArg + '_), _b: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fmax_s instruction not implemented")
+    }
+
+    /// Emits a FMIN (single-precision) instruction.
+    #[track_caller]
+    fn fmin_s(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _a: &(dyn MemArg + '_), _b: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fmin_s instruction not implemented")
+    }
+
+    /// Emits a FMOV (single-precision register move) instruction.
+    #[track_caller]
+    fn fmov_s(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fmov_s instruction not implemented")
+    }
+
+    /// Emits a FMOV (general-purpose to double) instruction.
+    #[track_caller]
+    fn fmov_gp_to_d(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fmov_gp_to_d instruction not implemented")
+    }
+
+    /// Emits a FMOV (double to general-purpose) instruction.
+    #[track_caller]
+    fn fmov_d_to_gp(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fmov_d_to_gp instruction not implemented")
+    }
+
+    /// Emits a FMOV (general-purpose to single) instruction.
+    #[track_caller]
+    fn fmov_gp_to_s(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fmov_gp_to_s instruction not implemented")
+    }
+
+    /// Emits a FMOV (single to general-purpose) instruction.
+    #[track_caller]
+    fn fmov_s_to_gp(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fmov_s_to_gp instruction not implemented")
+    }
+
+    /// Emits a FSQRT (double-precision) instruction.
+    #[track_caller]
+    fn fsqrt(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fsqrt instruction not implemented")
+    }
+
+    /// Emits a FABS (double-precision) instruction.
+    #[track_caller]
+    fn fabs(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fabs instruction not implemented")
+    }
+
+    /// Emits a FNEG (double-precision) instruction.
+    #[track_caller]
+    fn fneg(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fneg instruction not implemented")
+    }
+
+    /// Emits a FSQRT (single-precision) instruction.
+    #[track_caller]
+    fn fsqrt_s(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fsqrt_s instruction not implemented")
+    }
+
+    /// Emits a FABS (single-precision) instruction.
+    #[track_caller]
+    fn fabs_s(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fabs_s instruction not implemented")
+    }
+
+    /// Emits a FNEG (single-precision) instruction.
+    #[track_caller]
+    fn fneg_s(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fneg_s instruction not implemented")
+    }
+
+    /// Emits a SCVTF (signed int to double, from X) instruction.
+    #[track_caller]
+    fn scvtf_d_x(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("scvtf_d_x instruction not implemented")
+    }
+
+    /// Emits a SCVTF (signed int to double, from W) instruction.
+    #[track_caller]
+    fn scvtf_d_w(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("scvtf_d_w instruction not implemented")
+    }
+
+    /// Emits a SCVTF (signed int to single, from X) instruction.
+    #[track_caller]
+    fn scvtf_s_x(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("scvtf_s_x instruction not implemented")
+    }
+
+    /// Emits a SCVTF (signed int to single, from W) instruction.
+    #[track_caller]
+    fn scvtf_s_w(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("scvtf_s_w instruction not implemented")
+    }
+
+    /// Emits a UCVTF (unsigned int to double, from X) instruction.
+    #[track_caller]
+    fn ucvtf_d_x(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("ucvtf_d_x instruction not implemented")
+    }
+
+    /// Emits a UCVTF (unsigned int to double, from W) instruction.
+    #[track_caller]
+    fn ucvtf_d_w(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("ucvtf_d_w instruction not implemented")
+    }
+
+    /// Emits a UCVTF (unsigned int to single, from X) instruction.
+    #[track_caller]
+    fn ucvtf_s_x(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("ucvtf_s_x instruction not implemented")
+    }
+
+    /// Emits a UCVTF (unsigned int to single, from W) instruction.
+    #[track_caller]
+    fn ucvtf_s_w(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("ucvtf_s_w instruction not implemented")
+    }
+
+    /// Emits a FCVTZS (double to signed int, to X) instruction.
+    #[track_caller]
+    fn fcvtzs_x_d(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fcvtzs_x_d instruction not implemented")
+    }
+
+    /// Emits a FCVTZS (double to signed int, to W) instruction.
+    #[track_caller]
+    fn fcvtzs_w_d(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fcvtzs_w_d instruction not implemented")
+    }
+
+    /// Emits a FCVTZS (single to signed int, to X) instruction.
+    #[track_caller]
+    fn fcvtzs_x_s(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fcvtzs_x_s instruction not implemented")
+    }
+
+    /// Emits a FCVTZS (single to signed int, to W) instruction.
+    #[track_caller]
+    fn fcvtzs_w_s(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fcvtzs_w_s instruction not implemented")
+    }
+
+    /// Emits a FCVTZU (double to unsigned int, to X) instruction.
+    #[track_caller]
+    fn fcvtzu_x_d(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fcvtzu_x_d instruction not implemented")
+    }
+
+    /// Emits a FCVTZU (double to unsigned int, to W) instruction.
+    #[track_caller]
+    fn fcvtzu_w_d(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fcvtzu_w_d instruction not implemented")
+    }
+
+    /// Emits a FCVTZU (single to unsigned int, to X) instruction.
+    #[track_caller]
+    fn fcvtzu_x_s(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fcvtzu_x_s instruction not implemented")
+    }
+
+    /// Emits a FCVTZU (single to unsigned int, to W) instruction.
+    #[track_caller]
+    fn fcvtzu_w_s(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fcvtzu_w_s instruction not implemented")
+    }
+
+    /// Emits a FCVT (double to single) instruction.
+    #[track_caller]
+    fn fcvt_s_d(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fcvt_s_d instruction not implemented")
+    }
+
+    /// Emits a FCVT (single to double) instruction.
+    #[track_caller]
+    fn fcvt_d_s(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _dest: &(dyn MemArg + '_), _src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fcvt_d_s instruction not implemented")
+    }
+
+    /// Emits a FCMP (double-precision) instruction.
+    #[track_caller]
+    fn fcmp(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _a: &(dyn MemArg + '_), _b: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fcmp instruction not implemented")
+    }
+
+    /// Emits a FCMP (single-precision) instruction.
+    #[track_caller]
+    fn fcmp_s(&mut self, ctx: &mut Context, _cfg: crate::AArch64Arch, _a: &(dyn MemArg + '_), _b: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        todo!("fcmp_s instruction not implemented")
+    }
+
     /// Returns the current byte offset into the output stream, if tracked.
     ///
     /// Binary writers return `Some(n)`; text writers return `None`.
@@ -722,6 +956,123 @@ macro_rules! writer_dispatch {
                     }
                     fn fmov(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
                         <$wrapped as $crate::out::WriterCore<$ctx>>::fmov(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn fadd_s(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fadd_s(&mut **self, ctx, cfg, dest, a, b)
+                    }
+                    fn fsub_s(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fsub_s(&mut **self, ctx, cfg, dest, a, b)
+                    }
+                    fn fmul_s(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fmul_s(&mut **self, ctx, cfg, dest, a, b)
+                    }
+                    fn fdiv_s(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fdiv_s(&mut **self, ctx, cfg, dest, a, b)
+                    }
+                    fn fmax(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fmax(&mut **self, ctx, cfg, dest, a, b)
+                    }
+                    fn fmin(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fmin(&mut **self, ctx, cfg, dest, a, b)
+                    }
+                    fn fmax_s(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fmax_s(&mut **self, ctx, cfg, dest, a, b)
+                    }
+                    fn fmin_s(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fmin_s(&mut **self, ctx, cfg, dest, a, b)
+                    }
+                    fn fmov_s(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fmov_s(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn fmov_gp_to_d(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fmov_gp_to_d(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn fmov_d_to_gp(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fmov_d_to_gp(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn fmov_gp_to_s(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fmov_gp_to_s(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn fmov_s_to_gp(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fmov_s_to_gp(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn fsqrt(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fsqrt(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn fabs(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fabs(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn fneg(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fneg(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn fsqrt_s(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fsqrt_s(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn fabs_s(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fabs_s(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn fneg_s(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fneg_s(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn scvtf_d_x(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::scvtf_d_x(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn scvtf_d_w(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::scvtf_d_w(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn scvtf_s_x(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::scvtf_s_x(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn scvtf_s_w(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::scvtf_s_w(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn ucvtf_d_x(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::ucvtf_d_x(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn ucvtf_d_w(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::ucvtf_d_w(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn ucvtf_s_x(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::ucvtf_s_x(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn ucvtf_s_w(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::ucvtf_s_w(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn fcvtzs_x_d(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fcvtzs_x_d(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn fcvtzs_w_d(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fcvtzs_w_d(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn fcvtzs_x_s(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fcvtzs_x_s(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn fcvtzs_w_s(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fcvtzs_w_s(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn fcvtzu_x_d(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fcvtzu_x_d(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn fcvtzu_w_d(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fcvtzu_w_d(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn fcvtzu_x_s(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fcvtzu_x_s(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn fcvtzu_w_s(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fcvtzu_w_s(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn fcvt_s_d(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fcvt_s_d(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn fcvt_d_s(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fcvt_d_s(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn fcmp(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fcmp(&mut **self, ctx, cfg, a, b)
+                    }
+                    fn fcmp_s(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::fcmp_s(&mut **self, ctx, cfg, a, b)
                     }
                     fn current_offset(&self) -> ::core::option::Option<usize> {
                         <$wrapped as $crate::out::WriterCore<$ctx>>::current_offset(&**self)

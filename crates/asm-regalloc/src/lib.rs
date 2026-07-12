@@ -428,15 +428,20 @@ impl<
                     continue;
                 };
                 for _ in 0u8..=(((N - 1) & 0xff) as u8) {
-                    let o = i;
                     i = i.wrapping_add(1);
-                    match &self.frames[k.clone()][i as usize & ((N - 1) & 0xff)] {
+                    // `i` is a free-running u8 counter across the whole scan (it
+                    // isn't reset per-kind or per-call), so it routinely exceeds
+                    // N-1 well before wrapping at 256. Every use of it as an
+                    // actual register index/number below must go through this
+                    // mask, not just the lookup that already did.
+                    let mi = i as usize & ((N - 1) & 0xff);
+                    match &self.frames[k.clone()][mi] {
                         RegAllocFrame::Reserved => {}
                         RegAllocFrame::Empty => {}
                         RegAllocFrame::Stack { elem } => match elem {
                             StackElement::Above(_) => {}
                             StackElement::Native => {
-                                self.frames[k.clone()][i as usize] = RegAllocFrame::Empty;
+                                self.frames[k.clone()][mi] = RegAllocFrame::Empty;
                                 for k2 in 0..self.frames.len() {
                                     let Ok(k2) = K::try_from(k2) else {
                                         continue;
@@ -444,28 +449,28 @@ impl<
                                     for f in self.frames[k2.clone()].iter_mut() {
                                         if let RegAllocFrame::Stack { elem } = f {
                                             if let StackElement::Above(v) = elem {
-                                                if v.reg == i && v.kind == k {
+                                                if v.reg as usize == mi && v.kind == k {
                                                     *elem = StackElement::Native;
                                                 }
                                             }
                                         }
                                     }
                                 }
-                                if self.tos.as_ref().is_some_and(|a| a.reg == i && a.kind == k) {
+                                if self.tos.as_ref().is_some_and(|a| a.reg as usize == mi && a.kind == k) {
                                     self.tos = None;
                                 }
                                 return Some(Cmd::Push(Target {
-                                    reg: i,
+                                    reg: mi as u8,
                                     kind: k.clone(),
                                 }));
                             }
                         },
                         RegAllocFrame::Local(l) => {
                             let l = *l;
-                            self.frames[k.clone()][i as usize] = RegAllocFrame::Empty;
+                            self.frames[k.clone()][mi] = RegAllocFrame::Empty;
                             return Some(Cmd::SetLocal {
                                 src: Target {
-                                    reg: i,
+                                    reg: mi as u8,
                                     kind: k.clone(),
                                 },
                                 local: l,

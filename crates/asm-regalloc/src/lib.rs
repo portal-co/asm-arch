@@ -113,8 +113,23 @@ impl<
     I: IndexMut<K, Output = [RegAllocFrame<K>; N]> + Length,
 > RegAlloc<K, N, I>
 {
+    /// Frees up (or reports an already-free) register of exactly `kind`.
+    ///
+    /// This must search only `kind`'s own frame array, never round-robin
+    /// across kinds: a caller like [`Self::push_local`] needs a register of
+    /// a *specific* kind, and reporting/evicting a slot of a different kind
+    /// makes zero progress toward that — the caller's own scan of its
+    /// needed kind already found nothing free, so if `evict` "succeeds" via
+    /// an unrelated kind's already-empty slot, the caller loops back, finds
+    /// its kind still fully occupied, and calls `evict` again forever. (This
+    /// previously round-robinned via `for j in 0..self.frames.len()`, which
+    /// is exactly this bug — confirmed via a hang where `push_local`'s own
+    /// kind was completely full (all Reserved/occupied) while the other
+    /// kind still had room, so every `evict` call "succeeded" against the
+    /// wrong kind without ever freeing the one actually needed.)
     fn evict(
         &mut self,
+        kind: K,
     ) -> Result<
         (Target<K>, impl Iterator<Item = Cmd<K>> + use<N, K, I>),
         <K as TryFrom<usize>>::Error,
@@ -122,85 +137,81 @@ impl<
         let mut i = 0;
         let mut c = None;
         loop {
-            for j in 0..self.frames.len() {
-                let f = &mut self.frames[K::try_from(j)?][i & ((N - 1) & 0xff)];
+            let f = &mut self.frames[kind.clone()][i & ((N - 1) & 0xff)];
 
-                match f {
-                    RegAllocFrame::Reserved => {
+            match f {
+                RegAllocFrame::Reserved => {
+                    i += 1;
+                    continue;
+                }
+                RegAllocFrame::Empty => {
+                    return Ok((
+                        Target {
+                            reg: i as u8,
+                            kind: kind.clone(),
+                        },
+                        c.into_iter(),
+                    ));
+                }
+                RegAllocFrame::Stack { elem } => {
+                    let StackElement::Native = elem else {
                         i += 1;
                         continue;
-                    }
-                    RegAllocFrame::Empty => {
-                        return Ok((
-                            Target {
+                    };
+                    if let Some(t) = self.tos.as_ref() {
+                        if *t
+                            == (Target {
                                 reg: i as u8,
-                                kind: K::try_from(j)?,
-                            },
-                            c.into_iter(),
-                        ));
-                    }
-                    RegAllocFrame::Stack { elem } => {
-                        let StackElement::Native = elem else {
+                                kind: kind.clone(),
+                            })
+                        {
                             i += 1;
                             continue;
-                        };
-                        if let Some(t) = self.tos.as_ref() {
-                            if *t
-                                == (Target {
-                                    reg: i as u8,
-                                    kind: K::try_from(j)?,
-                                })
-                            {
-                                i += 1;
-                                continue;
-                            }
                         }
-                        c = Some(Cmd::Push(Target {
-                            reg: i as u8,
-                            kind: K::try_from(j)?,
-                        }));
-                        *f = RegAllocFrame::Empty;
-                        for k in 0..self.frames.len() {
-                            for f in self.frames[K::try_from(k)?].iter_mut() {
-                                if let RegAllocFrame::Stack { elem } = f {
-                                    if let StackElement::Above(v) = elem {
-                                        if *v
-                                            == (Target {
-                                                reg: i as u8,
-                                                kind: K::try_from(j)?,
-                                            })
-                                        {
-                                            *elem = StackElement::Native;
-                                        }
-                                    }
+                    }
+                    c = Some(Cmd::Push(Target {
+                        reg: i as u8,
+                        kind: kind.clone(),
+                    }));
+                    *f = RegAllocFrame::Empty;
+                    for f in self.frames[kind.clone()].iter_mut() {
+                        if let RegAllocFrame::Stack { elem } = f {
+                            if let StackElement::Above(v) = elem {
+                                if *v
+                                    == (Target {
+                                        reg: i as u8,
+                                        kind: kind.clone(),
+                                    })
+                                {
+                                    *elem = StackElement::Native;
                                 }
                             }
                         }
-                        return Ok((
-                            Target {
-                                reg: i as u8,
-                                kind: K::try_from(j)?,
-                            },
-                            c.into_iter(),
-                        ));
                     }
-                    RegAllocFrame::Local(l) => {
-                        c = Some(Cmd::SetLocal {
-                            src: Target {
-                                reg: i as u8,
-                                kind: K::try_from(j)?,
-                            },
-                            local: *l,
-                        });
-                        *f = RegAllocFrame::Empty;
-                        return Ok((
-                            Target {
-                                reg: i as u8,
-                                kind: K::try_from(j)?,
-                            },
-                            c.into_iter(),
-                        ));
-                    }
+                    return Ok((
+                        Target {
+                            reg: i as u8,
+                            kind: kind.clone(),
+                        },
+                        c.into_iter(),
+                    ));
+                }
+                RegAllocFrame::Local(l) => {
+                    c = Some(Cmd::SetLocal {
+                        src: Target {
+                            reg: i as u8,
+                            kind: kind.clone(),
+                        },
+                        local: *l,
+                    });
+                    *f = RegAllocFrame::Empty;
+                    return Ok((
+                        Target {
+                            reg: i as u8,
+                            kind: kind.clone(),
+                        },
+                        c.into_iter(),
+                    ));
                 }
             }
         }
@@ -236,31 +247,57 @@ impl<
                 }
                 i += 1;
             }
-            let i = self.tos.as_mut();
-            if let Some(i) = i {
-                let mut i3 = 0u8;
-                let i2 = loop {
-                    let f = &self.frames[i.kind.clone()][i.reg as usize & ((N - 1) & 0xff)];
+            // Free a register by spilling the *bottom* (oldest, `Native`) end
+            // of the current unified value-stack chain rooted at `self.tos`
+            // — not `self.tos` itself, which must stay exactly where it is
+            // (we are not popping the top; we're making room by evicting the
+            // deepest element). Walk with independent, cloned `Target`s
+            // (tracking both `reg` *and* `kind`, since an `Above` link can
+            // cross from one kind's array to the other's) rather than
+            // mutating `self.tos` in place — the previous version wrote the
+            // walk cursor directly into `self.tos.as_mut()` and only updated
+            // `.reg` (never `.kind`) at each step, so by the time it reached
+            // the bottom, `self.tos` had been overwritten to point at the
+            // wrong (bottom) register — and, once a cross-kind `Above` link
+            // was involved, at the wrong kind's array entirely — producing
+            // dangling/self-referential chains with no `Native` anchor left.
+            if let Some(top) = self.tos.clone() {
+                let mut cur = top;
+                let mut parent: Option<Target<K>> = None;
+                let bottom = loop {
+                    let f = &self.frames[cur.kind.clone()][cur.reg as usize & ((N - 1) & 0xff)];
                     match f {
                         RegAllocFrame::Stack { elem } => match elem {
                             StackElement::Above(a) => {
-                                i.reg = a.reg;
-                                i3 = i.reg;
+                                parent = Some(cur.clone());
+                                cur = a.clone();
                             }
-                            StackElement::Native => {
-                                break i;
-                            }
+                            StackElement::Native => break cur.clone(),
                         },
                         _ => todo!(),
                     }
                 };
-                c = Some(Cmd::Push(i2.clone()));
-                self.frames[i2.kind.clone()][i2.reg as usize] = RegAllocFrame::Empty;
-                self.frames[i2.kind.clone()][i3 as usize] = RegAllocFrame::Stack {
-                    elem: StackElement::Native,
-                };
+                c = Some(Cmd::Push(bottom.clone()));
+                self.frames[bottom.kind.clone()][bottom.reg as usize] = RegAllocFrame::Empty;
+                match parent {
+                    Some(parent) => {
+                        // `parent`'s `Above(bottom)` link is now dangling
+                        // (`bottom` was just spilled) — `parent` becomes the
+                        // chain's new bottom.
+                        self.frames[parent.kind.clone()][parent.reg as usize] =
+                            RegAllocFrame::Stack {
+                                elem: StackElement::Native,
+                            };
+                    }
+                    None => {
+                        // The chain had exactly one element (`self.tos`
+                        // itself was already `Native`); it is now fully
+                        // spilled, so there is no top of stack left.
+                        self.tos = None;
+                    }
+                }
             } else {
-                let (_, v) = self.evict()?;
+                let (_, v) = self.evict(k.clone())?;
                 e = Some(v);
             }
         }
@@ -411,7 +448,7 @@ impl<
                 }
                 i += 1;
             }
-            let (_, v) = self.evict()?;
+            let (_, v) = self.evict(kind.clone())?;
             e = Some(v);
         }
     }

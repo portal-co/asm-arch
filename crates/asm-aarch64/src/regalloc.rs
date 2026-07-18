@@ -50,15 +50,25 @@ pub fn process_cmd<Context, E: core::error::Error>(
     match cmd {
         Cmd::Push(target) => {
             let reg = Reg(target.reg);
-            // AArch64 doesn't have push instruction, use str with pre-indexed addressing
-            // [sp, #-8]! means: sp = sp - 8, then str to [sp]
+            // AArch64 doesn't have a push instruction, use str with pre-indexed
+            // addressing. The stride is 16 bytes, not 8: AAPCS64 requires SP to
+            // stay 16-byte aligned at all times (e.g. across any call or trap),
+            // so every slot on this stack must be 16 bytes even though the
+            // value stored is 8 — matching the convention callers building on
+            // this regalloc already use for their own (non-regalloc) push/pop
+            // of the same stack (see e.g. portal-solutions-blitz-aarch64's
+            // `naive::WASM_SLOT`). A caller mixing 8-byte regalloc pushes with
+            // 16-byte pushes of its own on the same SP would silently
+            // desynchronize the two, corrupting every stack-relative access
+            // downstream.
+            // [sp, #-16]! means: sp = sp - 16, then str to [sp]
             let sp = Reg(31); // sp register
             match target.kind {
                 RegKind::Int => {
                     let mem = crate::out::arg::MemArgKind::Mem {
                         base: sp,
                         offset: None,
-                        disp: -8,
+                        disp: -16,
                         size: portal_pc_asm_common::types::mem::MemorySize::_64,
                         reg_class: crate::RegisterClass::Gpr,
                         mode: crate::out::arg::AddressingMode::PreIndex,
@@ -69,7 +79,7 @@ pub fn process_cmd<Context, E: core::error::Error>(
                     let mem = crate::out::arg::MemArgKind::Mem {
                         base: sp,
                         offset: None,
-                        disp: -8,
+                        disp: -16,
                         size: portal_pc_asm_common::types::mem::MemorySize::_64,
                         reg_class: crate::RegisterClass::Simd,
                         mode: crate::out::arg::AddressingMode::PreIndex,
@@ -80,15 +90,16 @@ pub fn process_cmd<Context, E: core::error::Error>(
         }
         Cmd::Pop(target) => {
             let reg = Reg(target.reg);
-            // AArch64 doesn't have pop instruction, use ldr with post-indexed addressing
-            // [sp], #8 means: ldr from [sp], then sp = sp + 8
+            // AArch64 doesn't have a pop instruction, use ldr with post-indexed
+            // addressing. 16-byte stride — see the matching note on Cmd::Push.
+            // [sp], #16 means: ldr from [sp], then sp = sp + 16
             let sp = Reg(31); // sp register
             match target.kind {
                 RegKind::Int => {
                     let mem = crate::out::arg::MemArgKind::Mem {
                         base: sp,
                         offset: None,
-                        disp: 8,
+                        disp: 16,
                         size: portal_pc_asm_common::types::mem::MemorySize::_64,
                         reg_class: crate::RegisterClass::Gpr,
                         mode: crate::out::arg::AddressingMode::PostIndex,
@@ -99,7 +110,7 @@ pub fn process_cmd<Context, E: core::error::Error>(
                     let mem = crate::out::arg::MemArgKind::Mem {
                         base: sp,
                         offset: None,
-                        disp: 8,
+                        disp: 16,
                         size: portal_pc_asm_common::types::mem::MemorySize::_64,
                         reg_class: crate::RegisterClass::Simd,
                         mode: crate::out::arg::AddressingMode::PostIndex,

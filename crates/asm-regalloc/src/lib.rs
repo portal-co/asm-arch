@@ -411,11 +411,46 @@ impl<
     ) -> Result<impl Iterator<Item = Cmd<K>>, <K as TryFrom<usize>>::Error> {
         let mut c = None;
         let mut e = None;
+        // Set once this call's own cache-miss branch below materializes
+        // `src` into a register: the very next spin of `'a: loop` then finds
+        // that fresh `Local(src)` marking on its first scan and would
+        // otherwise treat it as a genuine pre-existing cache hit. A register
+        // this call just loaded is clean by construction (its value came
+        // straight from `src`'s memory slot moments ago) — flushing it right
+        // back would be redundant at best, and at worst (see below) clobbers
+        // the pending `GetLocal` outright, since `c` is a single slot: this
+        // flag distinguishes that same-call resettle from an actual
+        // cross-call cache hit, which is the only case that needs the flush.
+        let mut just_loaded = false;
         'a: loop {
             let mut i = 0;
             while let Some(a) = self.frames[kind.clone()].get_mut(i) {
                 if let RegAllocFrame::Local(l) = a {
                     if *l == src {
+                        if !just_loaded {
+                            // This register is `src`'s only home, and its write
+                            // may still be deferred (never flushed to memory —
+                            // see `pop_local`'s doc comment). Relabeling it
+                            // straight to `Stack` here, as this used to do,
+                            // drops the last record that it's also local
+                            // `src`'s current value: if the caller pops/
+                            // consumes it without ever routing through
+                            // `evict`/`flush` again for this local (e.g.
+                            // `local.get src; i64.add` — the add's `pop()`
+                            // just frees the register once the sum is
+                            // computed), the local's value is gone forever
+                            // and a later `local.get src` silently reloads
+                            // the *stale* pre-write copy from memory.
+                            // `local.get` must be non-destructive to the
+                            // local's home per WASM semantics, so flush it to
+                            // memory *now* (making the home irrelevant —
+                            // memory is authoritative) before handing this
+                            // register to the operand stack.
+                            c = Some(Cmd::SetLocal {
+                                src: Target { reg: i as u8, kind: kind.clone() },
+                                local: src,
+                            });
+                        }
                         *a = RegAllocFrame::Stack {
                             elem: match replace(
                                 &mut self.tos,
@@ -444,6 +479,7 @@ impl<
                         },
                         local: src,
                     });
+                    just_loaded = true;
                     continue 'a;
                 }
                 i += 1;

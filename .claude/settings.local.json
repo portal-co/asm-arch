@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "WebFetch(domain:crates.io)",
+      "Bash(find ~/.cargo/registry/src -path \"*/rv-asm*\" -name \"*.rs\" 2>/dev/null | head -5; find ~/.cargo/git/checkouts -path \"*rv-utils*\" -name \"*.rs\" 2>/dev/null | head -10)",
+      "Read(//Users/grahamkelly/.cargo/registry/src/**)",
+      "Read(//Users/grahamkelly/.cargo/git/checkouts/**)",
+      "Bash(curl -s 'https://crates.io/api/v1/crates?q=aarch64+assembler&sort=relevance')",
+      "Bash(curl -s 'https://crates.io/api/v1/crates?q=arm64+asm&sort=relevance')",
+      "Bash(curl -s 'https://crates.io/api/v1/crates/aarch64-asm')",
+      "Bash(cargo check *)"
+    ]
+  }
+}

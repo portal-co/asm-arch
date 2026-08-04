@@ -1,0 +1,15 @@
+[package]
+name = "portal-solutions-asm-x86"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description.workspace = true
+
+[dependencies]
+portal-pc-asm-common.workspace = true
+typeid.workspace = true
+iced-x86 = { workspace = true, optional = true, default-features = false, features = ["std", "encoder", "decoder"] }
+
+[features]
+alloc = []
+iced = ["iced-x86", "alloc"]

@@ -45,6 +45,27 @@ AArch64 (ARM64) assembly types and output generation, with x86-64 translation su
   - Instruction mapping documentation
   - Performance notes for complex translations
 
+### portal-solutions-asm-riscv32
+
+RISC-V 32-bit (RV32 / ILP32) assembly types and output generation *(planned)*.
+
+- Writer surface for `blitz-riscv32` and other ILP32 emitters
+- Parallel to `portal-solutions-asm-riscv64`, sized for 32-bit GPRs and addresses
+
+### portal-solutions-asm-arm
+
+AArch32 / ARMv7-A (A32) assembly types and output generation *(planned)*.
+
+- A32 emit for `blitz-arm` and related ILP32 hosts
+- Distinct from `portal-solutions-asm-aarch64` (AArch64 / AAPCS64)
+
+### portal-solutions-asm-x86
+
+x86-32 (i686) assembly types and output generation *(planned)*.
+
+- 32-bit x86 emit for `blitz-i686` and related ILP32 hosts
+- Distinct from `portal-solutions-asm-x86-64`
+
 ### portal-solutions-asm-semantics
 
 Semantic representation of assembly operations.

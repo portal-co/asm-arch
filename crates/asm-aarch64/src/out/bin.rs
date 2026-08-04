@@ -45,6 +45,18 @@ fn lit_value(arg: &dyn MemArg) -> Option<u64> {
     }
 }
 
+/// AAPCS64 intra-procedure scratches (IP0/IP1). Safe to clobber between calls.
+const IP0: u32 = 16;
+const IP1: u32 = 17;
+
+fn addr_scratch(avoid: &[u32]) -> u32 {
+    if !avoid.contains(&IP0) {
+        IP0
+    } else {
+        IP1
+    }
+}
+
 // ── binary assembler ─────────────────────────────────────────────────────────
 
 /// Binary assembler backend for AArch64 using manual 32-bit instruction encoding.
@@ -215,6 +227,21 @@ impl<L> AArch64Writer<L> {
     #[inline(always)]
     fn emit(&mut self, word: u32) {
         self.buf.extend_from_slice(&word.to_le_bytes());
+    }
+
+    /// Emit `scratch := rn + disp` for a signed displacement that fits in an
+    /// ADD/SUB `#imm12` (0..4095 absolute). Used when LDUR/STUR's ±256 range
+    /// cannot encode a frame-local slot.
+    fn emit_base_plus_disp(&mut self, scratch: u32, rn: u32, disp: i32) {
+        let abs = disp.unsigned_abs();
+        debug_assert!(abs <= 4095, "frame disp {disp} exceeds imm12; widen materialization");
+        if disp >= 0 {
+            // ADD scratch, rn, #abs
+            self.emit(0x9100_0000 | ((abs & 0xFFF) << 10) | (rn << 5) | scratch);
+        } else {
+            // SUB scratch, rn, #abs
+            self.emit(0xD100_0000 | ((abs & 0xFFF) << 10) | (rn << 5) | scratch);
+        }
     }
 }
 
@@ -498,13 +525,26 @@ impl<L, Context> crate::out::WriterCore<Context> for AArch64Writer<L> {
                         MemorySize::_16 => 0x7940_0000 | (((disp / 2) as u32 & 0xFFF) << 10) | (rn << 5) | rt,
                         _               => 0x3940_0000 | ((disp as u32 & 0xFFF) << 10) | (rn << 5) | rt,
                     }
-                } else {
-                    // Signed unscaled offset: LDUR Xt, [Xn, #simm9]
+                } else if disp >= -256 {
+                    // Signed unscaled offset: LDUR Xt, [Xn, #simm9] (−256..−1)
                     match size {
                         MemorySize::_64 => 0xF840_0000 | (simm9 << 12) | (rn << 5) | rt,
                         MemorySize::_32 => 0xB840_0000 | (simm9 << 12) | (rn << 5) | rt,
                         MemorySize::_16 => 0x7840_0000 | (simm9 << 12) | (rn << 5) | rt,
                         _               => 0x3840_0000 | (simm9 << 12) | (rn << 5) | rt,
+                    }
+                } else {
+                    // disp < -256: LDUR's 9-bit signed offset cannot encode it
+                    // (masking would wrap to a positive displacement — the bug that
+                    // broke speet thin-runtime locals ≥ 32). Materialize `rn+disp`
+                    // in an IP scratch, then LDR from [scratch, #0].
+                    let scratch = addr_scratch(&[rt, rn]);
+                    self.emit_base_plus_disp(scratch, rn, disp);
+                    match size {
+                        MemorySize::_64 => 0xF940_0000 | (scratch << 5) | rt,
+                        MemorySize::_32 => 0xB940_0000 | (scratch << 5) | rt,
+                        MemorySize::_16 => 0x7940_0000 | (scratch << 5) | rt,
+                        _               => 0x3940_0000 | (scratch << 5) | rt,
                     }
                 }
             }
@@ -544,13 +584,23 @@ impl<L, Context> crate::out::WriterCore<Context> for AArch64Writer<L> {
                         MemorySize::_16 => 0x7900_0000 | (((disp / 2) as u32 & 0xFFF) << 10) | (rn << 5) | rt,
                         _               => 0x3900_0000 | ((disp as u32 & 0xFFF) << 10) | (rn << 5) | rt,
                     }
-                } else {
-                    // Signed unscaled offset: STUR Xt, [Xn, #simm9]
+                } else if disp >= -256 {
+                    // Signed unscaled offset: STUR Xt, [Xn, #simm9] (−256..−1)
                     match size {
                         MemorySize::_64 => 0xF800_0000 | (simm9 << 12) | (rn << 5) | rt,
                         MemorySize::_32 => 0xB800_0000 | (simm9 << 12) | (rn << 5) | rt,
                         MemorySize::_16 => 0x7800_0000 | (simm9 << 12) | (rn << 5) | rt,
                         _               => 0x3800_0000 | (simm9 << 12) | (rn << 5) | rt,
+                    }
+                } else {
+                    // disp < -256: see matching note on `ldr` — do not mask into simm9.
+                    let scratch = addr_scratch(&[rt, rn]);
+                    self.emit_base_plus_disp(scratch, rn, disp);
+                    match size {
+                        MemorySize::_64 => 0xF900_0000 | (scratch << 5) | rt,
+                        MemorySize::_32 => 0xB900_0000 | (scratch << 5) | rt,
+                        MemorySize::_16 => 0x7900_0000 | (scratch << 5) | rt,
+                        _               => 0x3900_0000 | (scratch << 5) | rt,
                     }
                 }
             }
@@ -1165,6 +1215,42 @@ mod tests {
         // fp <-> fp width
         one!(fcvt_s_d(&r0, &r1) => 0x1e624020);
         one!(fcvt_d_s(&r0, &r1) => 0x1e22c020);
+    }
+
+    #[test]
+    fn large_negative_offset_does_not_wrap_to_positive() {
+        // Local 67 lives at [FP, #-544]. Masking into LDUR's 9-bit field used
+        // to encode [FP, #248] instead — corrupting speet's 68-param register
+        // file. The fix materializes the address then uses LDR/STR #0.
+        let arch = crate::AArch64Arch::default();
+        let mut ctx = ();
+        let mut w: AArch64Writer<u32> = AArch64Writer::new();
+        let x0 = MemArgKind::NoMem(ArgKind::Reg {
+            reg: portal_pc_asm_common::types::reg::Reg(0),
+            size: MemorySize::_64,
+        });
+        let fp_m544 = MemArgKind::Mem {
+            base: ArgKind::Reg {
+                reg: portal_pc_asm_common::types::reg::Reg(29),
+                size: MemorySize::_64,
+            },
+            offset: None,
+            disp: -544,
+            size: MemorySize::_64,
+            reg_class: crate::RegisterClass::Gpr,
+            mode: AddressingMode::Offset,
+        };
+        w.ldr(&mut ctx, arch, &x0, &fp_m544).unwrap();
+        w.str(&mut ctx, arch, &x0, &fp_m544).unwrap();
+        let bytes = w.into_bytes();
+        assert_eq!(bytes.len(), 16); // sub + ldr, sub + str
+        // SUB x16, x29, #544
+        assert_eq!(&bytes[0..4], &0xD108_83B0u32.to_le_bytes());
+        // LDR x0, [x16]
+        assert_eq!(&bytes[4..8], &0xF940_0200u32.to_le_bytes());
+        assert_eq!(&bytes[8..12], &0xD108_83B0u32.to_le_bytes());
+        // STR x0, [x16]
+        assert_eq!(&bytes[12..16], &0xF900_0200u32.to_le_bytes());
     }
 
     #[test]

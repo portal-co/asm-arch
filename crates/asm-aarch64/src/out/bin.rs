@@ -2,6 +2,8 @@ extern crate alloc;
 
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
+#[cfg(feature = "rewindable-writer")]
+use sha3::{Digest, Sha3_256};
 use portal_pc_asm_common::types::mem::MemorySize;
 
 use crate::out::arg::{AddressingMode, ArgKind, MemArgKind};
@@ -69,6 +71,7 @@ fn addr_scratch(avoid: &[u32]) -> u32 {
 /// zero cost. Specify a concrete `L` (e.g. `u32` or a custom enum) to record
 /// label→byte-offset mappings via [`set_label`](crate::out::Writer::set_label).
 /// Kind-specific data for a pending label fixup.
+#[derive(Clone, PartialEq, Eq, Debug)]
 enum AArch64FixupKind {
     /// ADR Xd, #imm21 — need `rd` to re-encode.
     Adr { rd: u32 },
@@ -122,10 +125,24 @@ pub struct UnresolvedReloc<L> {
 
 /// A pending fixup: once `set_label(label)` is called the instruction at
 /// `instr_offset` is rewritten with the correct PC-relative offset.
+#[derive(Clone, PartialEq, Eq, Debug)]
 struct AArch64Fixup<L> {
     instr_offset: usize,
     label: L,
     kind: AArch64FixupKind,
+}
+
+/// A self-contained region drained from an [`AArch64Writer`].
+///
+/// Its fields remain private; callers can operate on it only through
+/// `RewindableCodeWriter`.
+#[cfg(feature = "rewindable-writer")]
+pub struct AArch64Blob<L> {
+    bytes: Vec<u8>,
+    labels: BTreeMap<L, usize>,
+    pending_fixups: Vec<AArch64Fixup<L>>,
+    resolved_fixups: Vec<AArch64Fixup<L>>,
+    hash: portal_solutions_asm_writer::CodeHash,
 }
 
 impl AArch64FixupKind {
@@ -181,11 +198,17 @@ pub struct AArch64Writer<L = NoLabel> {
     buf: Vec<u8>,
     labels: BTreeMap<L, usize>,
     pending_fixups: Vec<AArch64Fixup<L>>,
+    resolved_fixups: Vec<AArch64Fixup<L>>,
 }
 
 impl<L> AArch64Writer<L> {
     pub fn new() -> Self {
-        Self { buf: Vec::new(), labels: BTreeMap::new(), pending_fixups: Vec::new() }
+        Self {
+            buf: Vec::new(),
+            labels: BTreeMap::new(),
+            pending_fixups: Vec::new(),
+            resolved_fixups: Vec::new(),
+        }
     }
 
     /// Return the assembled bytes, discarding any recorded label offsets.
@@ -222,6 +245,14 @@ impl<L> AArch64Writer<L> {
     /// Current byte offset (number of bytes assembled so far).
     pub fn offset(&self) -> usize {
         self.buf.len()
+    }
+
+    #[cfg(feature = "rewindable-writer")]
+    fn hash_blob(bytes: &[u8]) -> portal_solutions_asm_writer::CodeHash {
+        let mut hasher = Sha3_256::new();
+        hasher.update(b"portal-solutions-asm-writer/aarch64/v1");
+        hasher.update(bytes);
+        portal_solutions_asm_writer::CodeHash(hasher.finalize().into())
     }
 
     #[inline(always)]
@@ -978,7 +1009,7 @@ impl<L, Context> crate::out::WriterCore<Context> for AArch64Writer<L> {
 
 // ── Writer implementation ────────────────────────────────────────────────────
 
-impl<L: Ord, Context> crate::out::Writer<L, Context> for AArch64Writer<L> {
+impl<L: Clone + Ord, Context> crate::out::Writer<L, Context> for AArch64Writer<L> {
     fn set_label(
         &mut self,
         _ctx: &mut Context,
@@ -991,6 +1022,7 @@ impl<L: Ord, Context> crate::out::Writer<L, Context> for AArch64Writer<L> {
             if self.pending_fixups[i].label == s {
                 let fix = self.pending_fixups.swap_remove(i);
                 fix.apply(&mut self.buf, target);
+                self.resolved_fixups.push(fix);
                 // don't advance i — swap_remove put a new element at index i
             } else {
                 i += 1;
@@ -1010,11 +1042,12 @@ impl<L: Ord, Context> crate::out::Writer<L, Context> for AArch64Writer<L> {
         let rd = to_reg(dest);
         let instr_offset = self.buf.len();
         if let Some(&target) = self.labels.get(&label) {
-            let delta = (target as i64 - instr_offset as i64) as i32;
-            let imm21 = delta as u32;
-            let immlo = imm21 & 0x3;
-            let immhi = (imm21 >> 2) & 0x7_FFFF;
-            self.emit(0x1000_0000 | (immlo << 29) | (immhi << 5) | rd);
+            let fix = AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::Adr { rd } };
+            // Reserve the instruction slot before applying its PC-relative
+            // displacement, then retain the recipe for blob rebasing.
+            self.emit(0x1000_0000 | rd);
+            fix.apply(&mut self.buf, target);
+            self.resolved_fixups.push(fix);
         } else {
             // Placeholder ADR Xd, #0 — patched when label is defined.
             self.emit(0x1000_0000 | rd);
@@ -1063,9 +1096,10 @@ impl<L: Ord, Context> crate::out::Writer<L, Context> for AArch64Writer<L> {
     ) -> Result<(), Self::Error> {
         let instr_offset = self.buf.len();
         if let Some(&target) = self.labels.get(&label) {
-            let delta = (target as i64 - instr_offset as i64) as i32;
-            let imm26 = ((delta / 4) as u32) & 0x3FF_FFFF;
-            self.emit(0x1400_0000 | imm26);
+            let fix = AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::B };
+            self.emit(0x1400_0000);
+            fix.apply(&mut self.buf, target);
+            self.resolved_fixups.push(fix);
         } else {
             self.emit(0x1400_0000); // B #0 placeholder
             self.pending_fixups.push(AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::B });
@@ -1082,9 +1116,10 @@ impl<L: Ord, Context> crate::out::Writer<L, Context> for AArch64Writer<L> {
     ) -> Result<(), Self::Error> {
         let instr_offset = self.buf.len();
         if let Some(&target) = self.labels.get(&label) {
-            let delta = (target as i64 - instr_offset as i64) as i32;
-            let imm19 = ((delta / 4) as u32) & 0x7_FFFF;
-            self.emit(0x5400_0000 | (imm19 << 5) | (cond as u32));
+            let fix = AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::BCond { cond } };
+            self.emit(0x5400_0000 | (cond as u32));
+            fix.apply(&mut self.buf, target);
+            self.resolved_fixups.push(fix);
         } else {
             self.emit(0x5400_0000 | (cond as u32)); // B.cond #0 placeholder
             self.pending_fixups.push(AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::BCond { cond } });
@@ -1100,9 +1135,10 @@ impl<L: Ord, Context> crate::out::Writer<L, Context> for AArch64Writer<L> {
     ) -> Result<(), Self::Error> {
         let instr_offset = self.buf.len();
         if let Some(&target) = self.labels.get(&label) {
-            let delta = (target as i64 - instr_offset as i64) as i32;
-            let imm26 = ((delta / 4) as u32) & 0x3FF_FFFF;
-            self.emit(0x9400_0000 | imm26);
+            let fix = AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::Bl };
+            self.emit(0x9400_0000);
+            fix.apply(&mut self.buf, target);
+            self.resolved_fixups.push(fix);
         } else {
             self.emit(0x9400_0000); // BL #0 placeholder
             self.pending_fixups.push(AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::Bl });
@@ -1111,12 +1147,130 @@ impl<L: Ord, Context> crate::out::Writer<L, Context> for AArch64Writer<L> {
     }
 }
 
+#[cfg(feature = "rewindable-writer")]
+impl<L: Clone + Ord + PartialEq> portal_solutions_asm_writer::RewindableCodeWriter<L>
+    for AArch64Writer<L>
+{
+    type Blob = AArch64Blob<L>;
+    type Error = core::fmt::Error;
+
+    fn drain_after(&mut self, anchor: &L) -> Result<Self::Blob, Self::Error> {
+        let anchor_offset = *self.labels.get(anchor).ok_or(core::fmt::Error)?;
+        if anchor_offset > self.buf.len() || anchor_offset % 4 != 0 {
+            return Err(core::fmt::Error);
+        }
+        let mut labels = BTreeMap::new();
+        for (label, &offset) in &self.labels {
+            if offset > anchor_offset {
+                labels.insert(label.clone(), offset - anchor_offset);
+            }
+        }
+        let mut pending_fixups = Vec::new();
+        for fixup in &self.pending_fixups {
+            if fixup.instr_offset >= anchor_offset {
+                pending_fixups.push(AArch64Fixup {
+                    instr_offset: fixup.instr_offset - anchor_offset,
+                    label: fixup.label.clone(),
+                    kind: fixup.kind.clone(),
+                });
+            } else if fixup.instr_offset + 4 > anchor_offset {
+                return Err(core::fmt::Error);
+            }
+        }
+        let mut resolved_fixups = Vec::new();
+        for fixup in &self.resolved_fixups {
+            if fixup.instr_offset >= anchor_offset {
+                resolved_fixups.push(AArch64Fixup {
+                    instr_offset: fixup.instr_offset - anchor_offset,
+                    label: fixup.label.clone(),
+                    kind: fixup.kind.clone(),
+                });
+            } else if fixup.instr_offset + 4 > anchor_offset {
+                return Err(core::fmt::Error);
+            }
+        }
+        let bytes = self.buf[anchor_offset..].to_vec();
+        let hash = Self::hash_blob(&bytes);
+        self.buf.truncate(anchor_offset);
+        self.labels.retain(|_, offset| *offset <= anchor_offset);
+        self.pending_fixups.retain(|fixup| fixup.instr_offset < anchor_offset);
+        self.resolved_fixups.retain(|fixup| fixup.instr_offset < anchor_offset);
+        Ok(AArch64Blob { bytes, labels, pending_fixups, resolved_fixups, hash })
+    }
+
+    fn rewind_after(&mut self, anchor: &L) -> Result<(), Self::Error> {
+        drop(self.drain_after(anchor)?);
+        Ok(())
+    }
+
+    fn append_blob(&mut self, blob: Self::Blob) -> Result<(), Self::Error> {
+        let base = self.buf.len();
+        if base % 4 != 0 {
+            return Err(core::fmt::Error);
+        }
+        for label in blob.labels.keys() {
+            if self.labels.contains_key(label) {
+                return Err(core::fmt::Error);
+            }
+        }
+        for fixup in blob.pending_fixups.iter().chain(blob.resolved_fixups.iter()) {
+            if fixup.instr_offset + 4 > blob.bytes.len() || fixup.instr_offset % 4 != 0 {
+                return Err(core::fmt::Error);
+            }
+        }
+        for fixup in &blob.resolved_fixups {
+            if !self.labels.contains_key(&fixup.label) && !blob.labels.contains_key(&fixup.label) {
+                return Err(core::fmt::Error);
+            }
+        }
+        self.buf.extend_from_slice(&blob.bytes);
+        for (label, offset) in blob.labels {
+            self.labels.insert(label, base + offset);
+        }
+        for fixup in blob.pending_fixups {
+            self.pending_fixups.push(AArch64Fixup {
+                instr_offset: base + fixup.instr_offset,
+                label: fixup.label,
+                kind: fixup.kind,
+            });
+        }
+        for fixup in blob.resolved_fixups {
+            let target = *self.labels.get(&fixup.label).ok_or(core::fmt::Error)?;
+            let rebased = AArch64Fixup {
+                instr_offset: base + fixup.instr_offset,
+                label: fixup.label,
+                kind: fixup.kind,
+            };
+            rebased.apply(&mut self.buf, target);
+            self.resolved_fixups.push(rebased);
+        }
+        Ok(())
+    }
+
+    fn blob_hash(&self, blob: &Self::Blob) -> portal_solutions_asm_writer::CodeHash {
+        blob.hash
+    }
+
+    fn blob_len(&self, blob: &Self::Blob) -> usize {
+        blob.bytes.len()
+    }
+
+    fn blob_eq(&self, left: &Self::Blob, right: &Self::Blob) -> bool {
+        left.bytes == right.bytes
+            && left.labels == right.labels
+            && left.pending_fixups == right.pending_fixups
+            && left.resolved_fixups == right.resolved_fixups
+    }
+}
+
 // ── Tests ────────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::out::Writer as _;
+    use crate::out::{Writer as _, WriterCore as _};
+    #[cfg(feature = "rewindable-writer")]
+    use portal_solutions_asm_writer::RewindableCodeWriter as _;
 
     #[test]
     fn set_label_records_byte_offset() {
@@ -1138,6 +1292,53 @@ mod tests {
         let (bytes, labels) = w.into_parts();
         assert_eq!(bytes.len(), 12);
         assert_eq!(labels[&42u32], 8);
+    }
+
+    #[cfg(feature = "rewindable-writer")]
+    #[test]
+    fn drain_append_rebases_backward_branch() {
+        let arch = crate::AArch64Arch::default();
+        let mut ctx = ();
+        let mut w: AArch64Writer<u32> = AArch64Writer::new();
+        w.set_label(&mut ctx, arch, 1).unwrap();
+        w.ret(&mut ctx, arch).unwrap();
+        w.set_label(&mut ctx, arch, 2).unwrap();
+        w.b_label(&mut ctx, arch, 1).unwrap();
+        let blob = w.drain_after(&2).unwrap();
+        w.ret(&mut ctx, arch).unwrap();
+        w.append_blob(blob).unwrap();
+        let bytes = w.into_bytes();
+        assert_eq!(bytes.len(), 12);
+        assert_eq!(&bytes[8..12], &0x17FF_FFFEu32.to_le_bytes());
+    }
+
+    #[cfg(feature = "rewindable-writer")]
+    #[test]
+    fn drain_append_restores_forward_call_fixup() {
+        let arch = crate::AArch64Arch::default();
+        let mut ctx = ();
+        let mut w: AArch64Writer<u32> = AArch64Writer::new();
+        w.set_label(&mut ctx, arch, 1).unwrap();
+        w.bl_label(&mut ctx, arch, 2).unwrap();
+        let blob = w.drain_after(&1).unwrap();
+        w.append_blob(blob).unwrap();
+        w.set_label(&mut ctx, arch, 2).unwrap();
+        assert_eq!(w.into_bytes(), 0x9400_0001u32.to_le_bytes());
+    }
+
+    #[cfg(feature = "rewindable-writer")]
+    #[test]
+    fn rewind_discards_suffix_and_keeps_anchor() {
+        let arch = crate::AArch64Arch::default();
+        let mut ctx = ();
+        let mut w: AArch64Writer<u32> = AArch64Writer::new();
+        w.ret(&mut ctx, arch).unwrap();
+        w.set_label(&mut ctx, arch, 1).unwrap();
+        w.bl_label(&mut ctx, arch, 2).unwrap();
+        w.rewind_after(&1).unwrap();
+        assert_eq!(w.offset(), 4);
+        assert_eq!(w.labels[&1], 4);
+        assert!(w.pending_fixups.is_empty());
     }
 
     #[test]

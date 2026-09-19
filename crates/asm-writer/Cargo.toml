@@ -1,0 +1,10 @@
+[package]
+name = "portal-solutions-asm-writer"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "Generic transactional code-writer capabilities"
+
+[features]
+default = []
+alloc = []

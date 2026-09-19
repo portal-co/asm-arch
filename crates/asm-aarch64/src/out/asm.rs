@@ -529,13 +529,16 @@ macro_rules! writers {
 
                 fn adrp_label(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), label: L) -> $crate::__::core::result::Result<(),Self::Error>{
                     let dest = dest.mem_display(cfg.into());
-                    $crate::__::core::write!(self,"adrp {dest}, {label}@PAGE\n")
+                    // The text backend is assembled by the ELF cross-target
+                    // toolchains used by blitz. Mach-O's `@PAGE` spelling is
+                    // rejected there; ELF accepts the plain page expression.
+                    $crate::__::core::write!(self,"adrp {dest}, {label}\n")
                 }
 
                 fn add_lo12_label(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_), label: L) -> $crate::__::core::result::Result<(),Self::Error>{
                     let dest = dest.mem_display(cfg.into());
                     let src = src.mem_display(cfg.into());
-                    $crate::__::core::write!(self,"add {dest}, {src}, {label}@PAGEOFF\n")
+                    $crate::__::core::write!(self,"add {dest}, {src}, :lo12:{label}\n")
                 }
 
                 fn b_label(&mut self, _ctx: &mut Context, _cfg: $crate::AArch64Arch, label: L) -> $crate::__::core::result::Result<(),Self::Error>{

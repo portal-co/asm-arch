@@ -8,10 +8,13 @@ description.workspace = true
 [dependencies]
 portal-pc-asm-common.workspace = true
 typeid.workspace = true
+portal-solutions-asm-writer = { workspace = true, optional = true }
 portal-solutions-asm-regalloc = { git = "https://github.com/portal-co/asm-arch.git", optional = true }
+sha3 = { workspace = true, optional = true }
 rv-asm = { workspace = true, optional = true }
 
 [features]
 alloc = []
 regalloc-integration = ["dep:portal-solutions-asm-regalloc"]
 rv-asm-backend = ["dep:rv-asm", "alloc"]
+rewindable-writer = ["rv-asm-backend", "dep:portal-solutions-asm-writer", "dep:sha3"]

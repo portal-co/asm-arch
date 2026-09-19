@@ -15,6 +15,7 @@ rv-asm = { version = "*", git = "https://github.com/portal-co/rv-utils.git" }
 
 
 typeid = "1.0.3"
+sha3 = { version = "0.10.8", default-features = false }
 iced-x86 = { version = "1.21.0", default-features = false }
 
 rabbitizer = "1.14.3"

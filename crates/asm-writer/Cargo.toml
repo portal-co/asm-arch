@@ -5,6 +5,10 @@ edition = "2024"
 license.workspace = true
 description = "Generic transactional code-writer capabilities"
 
+[dependencies]
+sha3 = { workspace = true, optional = true }
+
 [features]
 default = []
 alloc = []
+sha3 = ["dep:sha3"]

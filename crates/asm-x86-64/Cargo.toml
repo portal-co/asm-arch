@@ -11,9 +11,10 @@ typeid.workspace = true
 portal-solutions-asm-writer = { workspace = true, optional = true }
 portal-solutions-asm-regalloc = { git = "https://github.com/portal-co/asm-arch.git", optional = true }
 iced-x86 = { workspace = true, optional = true, default-features = false, features = ["std", "encoder", "decoder"] }
+sha3 = { workspace = true, optional = true }
 
 [features]
 alloc=[]
 regalloc-integration=["dep:portal-solutions-asm-regalloc"]
 iced = ["iced-x86"]
-rewindable-writer = ["iced", "dep:portal-solutions-asm-writer"]
+rewindable-writer = ["iced", "dep:portal-solutions-asm-writer", "dep:sha3"]

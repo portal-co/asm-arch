@@ -6,6 +6,8 @@ use alloc::collections::BTreeMap;
 #[cfg(feature = "rewindable-writer")]
 use alloc::vec::Vec;
 use core::fmt::Display;
+#[cfg(feature = "rewindable-writer")]
+use sha3::{Digest, Sha3_256};
 
 use crate::out::{Writer, WriterCore};
 use crate::{ConditionCode, X64Arch};
@@ -820,24 +822,13 @@ impl<L> IcedWriter<L> {
 
     #[cfg(feature = "rewindable-writer")]
     fn hash_blob(bytes: &[u8]) -> portal_solutions_asm_writer::CodeHash {
-        // FNV-1a-derived lanes. This is deterministic and keyed by the x86-64
-        // writer encoding version; exact equality remains mandatory before a
-        // caller shares a matching digest.
-        let mut lanes = [0u64; 4];
-        for (lane, state) in lanes.iter_mut().enumerate() {
-            let mut hash = 0xcbf2_9ce4_8422_2325u64 ^ (lane as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
-            hash ^= 0x7838_365f_3634_7631; // "x86_64v1"
-            for &byte in bytes {
-                hash ^= byte as u64;
-                hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-            }
-            *state = hash;
-        }
-        let mut digest = [0u8; 32];
-        for (lane, value) in lanes.iter().enumerate() {
-            digest[lane * 8..(lane + 1) * 8].copy_from_slice(&value.to_le_bytes());
-        }
-        portal_solutions_asm_writer::CodeHash(digest)
+        // Domain-separate this encoding from every other ISA and future blob
+        // format revision. Exact blob equality remains mandatory after a hash
+        // match, so a digest collision can never cause unsafe sharing.
+        let mut hasher = Sha3_256::new();
+        hasher.update(b"portal-solutions-asm-writer/x86-64/v1");
+        hasher.update(bytes);
+        portal_solutions_asm_writer::CodeHash(hasher.finalize().into())
     }
 
     fn encode_instr(&mut self, instr: iced_x86::Instruction) -> Result<(), core::fmt::Error> {

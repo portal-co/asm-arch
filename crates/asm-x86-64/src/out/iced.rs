@@ -1809,9 +1809,10 @@ impl<L: Clone + Ord + PartialEq> portal_solutions_asm_writer::RewindableCodeWrit
         }
 
         let bytes = self.buf[anchor_offset..].to_vec();
+        let ip = self.ip.checked_sub(bytes.len() as u64).ok_or(core::fmt::Error)?;
         let hash = Self::hash_blob(&bytes);
         self.buf.truncate(anchor_offset);
-        self.ip = self.ip.checked_sub(bytes.len() as u64).ok_or(core::fmt::Error)?;
+        self.ip = ip;
         self.labels.retain(|_, offset| *offset <= anchor_offset);
         self.pending_fixups.retain(|fixup| fixup.instr_end <= anchor_offset);
         self.resolved_fixups.retain(|fixup| fixup.instr_end <= anchor_offset);
@@ -1838,6 +1839,11 @@ impl<L: Clone + Ord + PartialEq> portal_solutions_asm_writer::RewindableCodeWrit
         }
         for fixup in blob.pending_fixups.iter().chain(blob.resolved_fixups.iter()) {
             if fixup.patch_offset + 4 > blob.bytes.len() || fixup.instr_end > blob.bytes.len() {
+                return Err(core::fmt::Error);
+            }
+        }
+        for fixup in &blob.resolved_fixups {
+            if !self.labels.contains_key(&fixup.label) && !blob.labels.contains_key(&fixup.label) {
                 return Err(core::fmt::Error);
             }
         }

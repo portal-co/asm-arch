@@ -3,6 +3,8 @@
 
 extern crate alloc;
 use alloc::collections::BTreeMap;
+#[cfg(feature = "rewindable-writer")]
+use alloc::vec::Vec;
 use core::fmt::Display;
 
 use crate::out::{Writer, WriterCore};
@@ -724,6 +726,7 @@ pub struct UnresolvedReloc<L> {
 
 /// Pending forward-reference fixup recorded by `lea_label`, `jmp_label`, `jcc_label`.
 #[cfg(feature = "iced")]
+#[derive(Clone, PartialEq, Eq, Debug)]
 struct IcedFixup<L> {
     /// Byte offset within `buf` of the 4-byte rel32/disp32 field to patch.
     patch_offset: usize,
@@ -735,12 +738,28 @@ struct IcedFixup<L> {
     kind: AsmRelocKind,
 }
 
+/// A self-contained region drained from an [`IcedWriter`].
+///
+/// This is intentionally private: callers interact with it only through
+/// `RewindableCodeWriter` and cannot mutate its bytes or label metadata.
+#[cfg(feature = "rewindable-writer")]
+pub struct IcedBlob<L> {
+    bytes: Vec<u8>,
+    labels: BTreeMap<L, usize>,
+    pending_fixups: Vec<IcedFixup<L>>,
+    resolved_fixups: Vec<IcedFixup<L>>,
+    hash: portal_solutions_asm_writer::CodeHash,
+}
+
 #[cfg(feature = "iced")]
 pub struct IcedWriter<L = NoLabel> {
     buf: alloc::vec::Vec<u8>,
     ip: u64,
     labels: alloc::collections::BTreeMap<L, usize>,
     pending_fixups: alloc::vec::Vec<IcedFixup<L>>,
+    // Keep resolved references too: a drained blob may contain a backward or
+    // intra-blob branch whose encoded displacement must be rebased on append.
+    resolved_fixups: alloc::vec::Vec<IcedFixup<L>>,
 }
 
 #[cfg(feature = "iced")]
@@ -753,6 +772,7 @@ impl<L> IcedWriter<L> {
             ip: base_ip,
             labels: alloc::collections::BTreeMap::new(),
             pending_fixups: alloc::vec::Vec::new(),
+            resolved_fixups: alloc::vec::Vec::new(),
         }
     }
 
@@ -796,6 +816,28 @@ impl<L> IcedWriter<L> {
     /// Current byte offset (number of bytes assembled so far).
     pub fn offset(&self) -> usize {
         self.buf.len()
+    }
+
+    #[cfg(feature = "rewindable-writer")]
+    fn hash_blob(bytes: &[u8]) -> portal_solutions_asm_writer::CodeHash {
+        // FNV-1a-derived lanes. This is deterministic and keyed by the x86-64
+        // writer encoding version; exact equality remains mandatory before a
+        // caller shares a matching digest.
+        let mut lanes = [0u64; 4];
+        for (lane, state) in lanes.iter_mut().enumerate() {
+            let mut hash = 0xcbf2_9ce4_8422_2325u64 ^ (lane as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+            hash ^= 0x7838_365f_3634_7631; // "x86_64v1"
+            for &byte in bytes {
+                hash ^= byte as u64;
+                hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+            }
+            *state = hash;
+        }
+        let mut digest = [0u8; 32];
+        for (lane, value) in lanes.iter().enumerate() {
+            digest[lane * 8..(lane + 1) * 8].copy_from_slice(&value.to_le_bytes());
+        }
+        portal_solutions_asm_writer::CodeHash(digest)
     }
 
     fn encode_instr(&mut self, instr: iced_x86::Instruction) -> Result<(), core::fmt::Error> {
@@ -1577,7 +1619,7 @@ impl<L, Context> crate::out::WriterCore<Context> for IcedWriter<L> {
 }
 
 #[cfg(feature = "iced")]
-impl<L: Ord, Context> crate::out::Writer<L, Context> for IcedWriter<L> {
+impl<L: Clone + Ord, Context> crate::out::Writer<L, Context> for IcedWriter<L> {
     fn set_label(
         &mut self,
         _ctx: &mut Context,
@@ -1589,15 +1631,16 @@ impl<L: Ord, Context> crate::out::Writer<L, Context> for IcedWriter<L> {
         let mut to_apply = alloc::vec::Vec::new();
         self.pending_fixups.retain(|fix| {
             if fix.label == s {
-                to_apply.push((fix.patch_offset, fix.instr_end));
+                to_apply.push(fix.clone());
                 false
             } else {
                 true
             }
         });
-        for (patch_offset, instr_end) in to_apply {
-            let rel = (target as i64 - instr_end as i64) as i32;
-            self.buf[patch_offset..patch_offset + 4].copy_from_slice(&rel.to_le_bytes());
+        for fixup in to_apply {
+            let rel = (target as i64 - fixup.instr_end as i64) as i32;
+            self.buf[fixup.patch_offset..fixup.patch_offset + 4].copy_from_slice(&rel.to_le_bytes());
+            self.resolved_fixups.push(fixup);
         }
         self.labels.insert(s, target);
         Ok(())
@@ -1621,6 +1664,12 @@ impl<L: Ord, Context> crate::out::Writer<L, Context> for IcedWriter<L> {
             let instr_end = instr_start + 7;
             let rel = (target as i64 - instr_end as i64) as i32;
             self.buf[instr_start + 3..instr_end].copy_from_slice(&rel.to_le_bytes());
+            self.resolved_fixups.push(IcedFixup {
+                patch_offset: instr_start + 3,
+                instr_end,
+                label,
+                kind: AsmRelocKind::X86Pcrel32,
+            });
             return Ok(());
         }
         // Forward reference — emit placeholder and record fixup.
@@ -1648,6 +1697,12 @@ impl<L: Ord, Context> crate::out::Writer<L, Context> for IcedWriter<L> {
         if let Some(&target) = self.labels.get(&label) {
             let rel = (target as i64 - instr_end as i64) as i32;
             self.buf[instr_start + 1..instr_end].copy_from_slice(&rel.to_le_bytes());
+            self.resolved_fixups.push(IcedFixup {
+                patch_offset: instr_start + 1,
+                instr_end,
+                label,
+                kind: AsmRelocKind::X86Branch32,
+            });
         } else {
             self.pending_fixups.push(IcedFixup { patch_offset: instr_start + 1, instr_end, label, kind: AsmRelocKind::X86Branch32 });
         }
@@ -1668,6 +1723,12 @@ impl<L: Ord, Context> crate::out::Writer<L, Context> for IcedWriter<L> {
         if let Some(&target) = self.labels.get(&label) {
             let rel = (target as i64 - instr_end as i64) as i32;
             self.buf[instr_start + 1..instr_end].copy_from_slice(&rel.to_le_bytes());
+            self.resolved_fixups.push(IcedFixup {
+                patch_offset: instr_start + 1,
+                instr_end,
+                label,
+                kind: AsmRelocKind::X86Branch32,
+            });
         } else {
             self.pending_fixups.push(IcedFixup { patch_offset: instr_start + 1, instr_end, label, kind: AsmRelocKind::X86Branch32 });
         }
@@ -1696,10 +1757,142 @@ impl<L: Ord, Context> crate::out::Writer<L, Context> for IcedWriter<L> {
         if let Some(&target) = self.labels.get(&label) {
             let rel = (target as i64 - instr_end as i64) as i32;
             self.buf[instr_start + 2..instr_end].copy_from_slice(&rel.to_le_bytes());
+            self.resolved_fixups.push(IcedFixup {
+                patch_offset: instr_start + 2,
+                instr_end,
+                label,
+                kind: AsmRelocKind::X86Branch32,
+            });
         } else {
             self.pending_fixups.push(IcedFixup { patch_offset: instr_start + 2, instr_end, label, kind: AsmRelocKind::X86Branch32 });
         }
         Ok(())
+    }
+}
+
+#[cfg(feature = "rewindable-writer")]
+impl<L: Clone + Ord + PartialEq> portal_solutions_asm_writer::RewindableCodeWriter<L>
+    for IcedWriter<L>
+{
+    type Blob = IcedBlob<L>;
+    type Error = core::fmt::Error;
+
+    fn drain_after(&mut self, anchor: &L) -> Result<Self::Blob, Self::Error> {
+        let anchor_offset = *self.labels.get(anchor).ok_or(core::fmt::Error)?;
+        if anchor_offset > self.buf.len() {
+            return Err(core::fmt::Error);
+        }
+        let mut blob_labels = BTreeMap::new();
+        for (label, &offset) in &self.labels {
+            if offset > anchor_offset {
+                blob_labels.insert(label.clone(), offset - anchor_offset);
+            }
+        }
+        let mut blob_fixups = Vec::new();
+        for fixup in &self.pending_fixups {
+            if fixup.instr_end > anchor_offset {
+                if fixup.patch_offset < anchor_offset {
+                    return Err(core::fmt::Error);
+                }
+                blob_fixups.push(IcedFixup {
+                    patch_offset: fixup.patch_offset - anchor_offset,
+                    instr_end: fixup.instr_end - anchor_offset,
+                    label: fixup.label.clone(),
+                    kind: fixup.kind,
+                });
+            }
+        }
+        let mut blob_resolved_fixups = Vec::new();
+        for fixup in &self.resolved_fixups {
+            if fixup.instr_end > anchor_offset {
+                if fixup.patch_offset < anchor_offset {
+                    return Err(core::fmt::Error);
+                }
+                blob_resolved_fixups.push(IcedFixup {
+                    patch_offset: fixup.patch_offset - anchor_offset,
+                    instr_end: fixup.instr_end - anchor_offset,
+                    label: fixup.label.clone(),
+                    kind: fixup.kind,
+                });
+            }
+        }
+
+        let bytes = self.buf[anchor_offset..].to_vec();
+        let hash = Self::hash_blob(&bytes);
+        self.buf.truncate(anchor_offset);
+        self.ip = self.ip.checked_sub(bytes.len() as u64).ok_or(core::fmt::Error)?;
+        self.labels.retain(|_, offset| *offset <= anchor_offset);
+        self.pending_fixups.retain(|fixup| fixup.instr_end <= anchor_offset);
+        self.resolved_fixups.retain(|fixup| fixup.instr_end <= anchor_offset);
+        Ok(IcedBlob {
+            bytes,
+            labels: blob_labels,
+            pending_fixups: blob_fixups,
+            resolved_fixups: blob_resolved_fixups,
+            hash,
+        })
+    }
+
+    fn rewind_after(&mut self, anchor: &L) -> Result<(), Self::Error> {
+        drop(self.drain_after(anchor)?);
+        Ok(())
+    }
+
+    fn append_blob(&mut self, blob: Self::Blob) -> Result<(), Self::Error> {
+        let base = self.buf.len();
+        for label in blob.labels.keys() {
+            if self.labels.contains_key(label) {
+                return Err(core::fmt::Error);
+            }
+        }
+        for fixup in blob.pending_fixups.iter().chain(blob.resolved_fixups.iter()) {
+            if fixup.patch_offset + 4 > blob.bytes.len() || fixup.instr_end > blob.bytes.len() {
+                return Err(core::fmt::Error);
+            }
+        }
+        let ip = self.ip.checked_add(blob.bytes.len() as u64).ok_or(core::fmt::Error)?;
+        self.buf.extend_from_slice(&blob.bytes);
+        for (label, offset) in blob.labels {
+            self.labels.insert(label, base + offset);
+        }
+        for fixup in blob.pending_fixups {
+            self.pending_fixups.push(IcedFixup {
+                patch_offset: base + fixup.patch_offset,
+                instr_end: base + fixup.instr_end,
+                label: fixup.label,
+                kind: fixup.kind,
+            });
+        }
+        for fixup in blob.resolved_fixups {
+            let target = *self.labels.get(&fixup.label).ok_or(core::fmt::Error)?;
+            let patch_offset = base + fixup.patch_offset;
+            let instr_end = base + fixup.instr_end;
+            let rel = (target as i64 - instr_end as i64) as i32;
+            self.buf[patch_offset..patch_offset + 4].copy_from_slice(&rel.to_le_bytes());
+            self.resolved_fixups.push(IcedFixup {
+                patch_offset,
+                instr_end,
+                label: fixup.label,
+                kind: fixup.kind,
+            });
+        }
+        self.ip = ip;
+        Ok(())
+    }
+
+    fn blob_hash(&self, blob: &Self::Blob) -> portal_solutions_asm_writer::CodeHash {
+        blob.hash
+    }
+
+    fn blob_len(&self, blob: &Self::Blob) -> usize {
+        blob.bytes.len()
+    }
+
+    fn blob_eq(&self, left: &Self::Blob, right: &Self::Blob) -> bool {
+        left.bytes == right.bytes
+            && left.labels == right.labels
+            && left.pending_fixups == right.pending_fixups
+            && left.resolved_fixups == right.resolved_fixups
     }
 }
 
@@ -1884,7 +2077,10 @@ where
 #[cfg(all(test, feature = "iced"))]
 mod tests {
     use super::*;
+    use alloc::vec;
     use crate::out::Writer as _;
+    #[cfg(feature = "rewindable-writer")]
+    use portal_solutions_asm_writer::RewindableCodeWriter as _;
 
     #[test]
     fn set_label_records_byte_offset() {
@@ -1944,6 +2140,58 @@ mod tests {
         one!(fcvtzs_w_d(&r0, &r0) => [0xf2, 0x0f, 0x2c, 0xc0]);
         one!(fcvt_d_s(&r0, &r1) => [0xf3, 0x0f, 0x5a, 0xc1]); // cvtss2sd
         one!(fcvt_s_d(&r0, &r1) => [0xf2, 0x0f, 0x5a, 0xc1]); // cvtsd2ss
+    }
+
+    #[cfg(feature = "rewindable-writer")]
+    #[test]
+    fn drain_append_restores_bytes_ip_and_forward_fixups() {
+        let arch = crate::X64Arch::default();
+        let mut ctx = ();
+        let mut w: IcedWriter<u32> = IcedWriter::new(0x1000);
+        w.set_label(&mut ctx, arch, 1).unwrap();
+        w.call_label(&mut ctx, arch, 2).unwrap();
+        w.hlt(&mut ctx, arch).unwrap();
+
+        let blob = w.drain_after(&1).unwrap();
+        assert_eq!(w.offset(), 0);
+        assert_eq!(w.ip, 0x1000);
+        assert_eq!(w.blob_len(&blob), 6);
+        w.append_blob(blob).unwrap();
+        assert_eq!(w.offset(), 6);
+        w.set_label(&mut ctx, arch, 2).unwrap();
+        assert_eq!(w.into_bytes(), vec![0xE8, 1, 0, 0, 0, 0xF4]);
+    }
+
+    #[cfg(feature = "rewindable-writer")]
+    #[test]
+    fn drained_backward_branch_is_rebased_when_appended() {
+        let arch = crate::X64Arch::default();
+        let mut ctx = ();
+        let mut w: IcedWriter<u32> = IcedWriter::new(0);
+        w.set_label(&mut ctx, arch, 1).unwrap();
+        w.hlt(&mut ctx, arch).unwrap();
+        w.set_label(&mut ctx, arch, 2).unwrap();
+        w.jmp_label(&mut ctx, arch, 1).unwrap();
+        let blob = w.drain_after(&2).unwrap();
+        w.hlt(&mut ctx, arch).unwrap();
+        w.append_blob(blob).unwrap();
+        assert_eq!(w.into_bytes(), vec![0xF4, 0xF4, 0xE9, 0xF9, 0xFF, 0xFF, 0xFF]);
+    }
+
+    #[cfg(feature = "rewindable-writer")]
+    #[test]
+    fn rewind_discards_suffix_and_keeps_anchor() {
+        let arch = crate::X64Arch::default();
+        let mut ctx = ();
+        let mut w: IcedWriter<u32> = IcedWriter::new(0);
+        w.hlt(&mut ctx, arch).unwrap();
+        w.set_label(&mut ctx, arch, 1).unwrap();
+        w.call_label(&mut ctx, arch, 2).unwrap();
+        w.rewind_after(&1).unwrap();
+        assert_eq!(w.offset(), 1);
+        assert_eq!(w.labels[&1], 1);
+        assert!(w.pending_fixups.is_empty());
+        assert_eq!(w.into_bytes(), vec![0xF4]);
     }
 
     #[test]

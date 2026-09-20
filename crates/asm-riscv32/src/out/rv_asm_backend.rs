@@ -58,6 +58,22 @@ enum RvFixupKind {
     BCond { rs1: u32, rs2: u32, funct3: u32 },
 }
 
+/// Relocation kind for an unresolved RISC-V label reference.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RvRelocKind {
+    Jal { rd: u32 },
+    La { rd: u32 },
+    BCond { rs1: u32, rs2: u32, funct3: u32 },
+}
+
+/// An unresolved label reference returned by `into_parts_with_relocs`.
+#[derive(Clone, Debug)]
+pub struct UnresolvedReloc<L> {
+    pub byte_offset: usize,
+    pub label: L,
+    pub kind: RvRelocKind,
+}
+
 #[derive(Clone, PartialEq, Eq, Debug)]
 struct RvFixup<L> {
     instr_offset: usize,
@@ -174,6 +190,22 @@ impl<L> RvAsmWriter<L> {
     /// Return the assembled bytes and the recorded label→offset map.
     pub fn into_parts(self) -> (Vec<u8>, BTreeMap<L, usize>) {
         (self.buf, self.labels)
+    }
+
+    /// Return assembled bytes, labels, and unresolved external fixups.
+    pub fn into_parts_with_relocs(
+        self,
+    ) -> (Vec<u8>, BTreeMap<L, usize>, Vec<UnresolvedReloc<L>>) {
+        let relocs = self.pending_fixups.into_iter().map(|fixup| UnresolvedReloc {
+            byte_offset: fixup.instr_offset,
+            label: fixup.label,
+            kind: match fixup.kind {
+                RvFixupKind::Jal { rd } => RvRelocKind::Jal { rd },
+                RvFixupKind::La { rd } => RvRelocKind::La { rd },
+                RvFixupKind::BCond { rs1, rs2, funct3 } => RvRelocKind::BCond { rs1, rs2, funct3 },
+            },
+        }).collect();
+        (self.buf, self.labels, relocs)
     }
 
     /// Current byte offset (number of bytes assembled so far).
@@ -659,6 +691,18 @@ mod tests {
     use crate::out::Writer as _;
     #[cfg(feature = "rewindable-writer")]
     use portal_solutions_asm_writer::RewindableCodeWriter as _;
+
+    #[test]
+    fn unresolved_external_jal_is_surfaced() {
+        let arch = crate::RiscV32Arch::default();
+        let mut ctx = ();
+        let mut w: RvAsmWriter<u32> = RvAsmWriter::new();
+        let ra = MemArgKind::NoMem(ArgKind::Reg { reg: portal_pc_asm_common::types::reg::Reg(1), size: portal_pc_asm_common::types::mem::MemorySize::_32 });
+        w.jal_label(&mut ctx, arch, &ra, 99).unwrap();
+        let (_bytes, _labels, relocs) = w.into_parts_with_relocs();
+        assert_eq!(relocs.len(), 1);
+        assert_eq!(relocs[0].byte_offset, 0);
+    }
 
     #[cfg(feature = "rewindable-writer")]
     #[test]

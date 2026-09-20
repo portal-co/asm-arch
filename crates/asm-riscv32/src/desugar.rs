@@ -1899,6 +1899,23 @@ impl<'a, W: WriterCore<Context> + ?Sized, Context> WriterCore<Context>
     }
 }
 
+#[cfg(feature = "rewindable-writer")]
+impl<'a, W, L, Context> portal_solutions_asm_writer::RewindableCodeWriter<L>
+    for DesugaringWriter<'a, W, Context>
+where
+    W: WriterCore<Context> + portal_solutions_asm_writer::RewindableCodeWriter<L, Error = <W as WriterCore<Context>>::Error> + ?Sized,
+{
+    type Blob = W::Blob;
+    type Error = <W as WriterCore<Context>>::Error;
+
+    fn drain_after(&mut self, anchor: &L) -> Result<Self::Blob, Self::Error> { self.writer.drain_after(anchor) }
+    fn rewind_after(&mut self, anchor: &L) -> Result<(), Self::Error> { self.writer.rewind_after(anchor) }
+    fn append_blob(&mut self, blob: Self::Blob) -> Result<(), Self::Error> { self.writer.append_blob(blob) }
+    fn blob_hash(&self, blob: &Self::Blob) -> portal_solutions_asm_writer::CodeHash { self.writer.blob_hash(blob) }
+    fn blob_len(&self, blob: &Self::Blob) -> usize { self.writer.blob_len(blob) }
+    fn blob_eq(&self, left: &Self::Blob, right: &Self::Blob) -> bool { self.writer.blob_eq(left, right) }
+}
+
 // Implement Writer trait for DesugaringWriter
 // This enables label support - we simply forward to the underlying writer
 impl<'a, W, L, Context> crate::out::Writer<L, Context> for DesugaringWriter<'a, W, Context>

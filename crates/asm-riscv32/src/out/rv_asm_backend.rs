@@ -2,6 +2,8 @@ extern crate alloc;
 
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
+#[cfg(feature = "rewindable-writer")]
+use sha3::{Digest, Sha3_256};
 use rv_asm::{Imm, Inst, Reg as RvReg, Xlen};
 
 use crate::out::arg::{ArgKind, MemArgKind};
@@ -45,6 +47,7 @@ fn lit_as_imm(arg: &dyn MemArg) -> Imm {
 /// zero cost. Specify a concrete `L` (e.g. `u32` or a custom enum) to record
 /// label→byte-offset mappings via [`set_label`](crate::out::Writer::set_label).
 /// Kind-specific data for a pending label fixup.
+#[derive(Clone, PartialEq, Eq, Debug)]
 enum RvFixupKind {
     /// JAL rd, #offset — 4 bytes, J-type immediate.
     Jal { rd: u32 },
@@ -55,10 +58,30 @@ enum RvFixupKind {
     BCond { rs1: u32, rs2: u32, funct3: u32 },
 }
 
+#[derive(Clone, PartialEq, Eq, Debug)]
 struct RvFixup<L> {
     instr_offset: usize,
     label: L,
     kind: RvFixupKind,
+}
+
+#[cfg(feature = "rewindable-writer")]
+pub struct RvBlob<L> {
+    bytes: Vec<u8>,
+    labels: BTreeMap<L, usize>,
+    pending_fixups: Vec<RvFixup<L>>,
+    resolved_fixups: Vec<RvFixup<L>>,
+    hash: portal_solutions_asm_writer::CodeHash,
+}
+
+#[cfg(feature = "rewindable-writer")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RvRewindError {
+    UnknownAnchor,
+    InvalidAnchor,
+    LabelCollision,
+    InvalidFixup,
+    MissingFixupTarget,
 }
 
 /// Encode a J-type (JAL) instruction with a signed byte offset.
@@ -128,11 +151,19 @@ pub struct RvAsmWriter<L = NoLabel> {
     buf: Vec<u8>,
     labels: BTreeMap<L, usize>,
     pending_fixups: Vec<RvFixup<L>>,
+    #[cfg(feature = "rewindable-writer")]
+    resolved_fixups: Vec<RvFixup<L>>,
 }
 
 impl<L> RvAsmWriter<L> {
     pub fn new() -> Self {
-        Self { buf: Vec::new(), labels: BTreeMap::new(), pending_fixups: Vec::new() }
+        Self {
+            buf: Vec::new(),
+            labels: BTreeMap::new(),
+            pending_fixups: Vec::new(),
+            #[cfg(feature = "rewindable-writer")]
+            resolved_fixups: Vec::new(),
+        }
     }
 
     /// Return the assembled bytes, discarding any recorded label offsets.
@@ -148,6 +179,14 @@ impl<L> RvAsmWriter<L> {
     /// Current byte offset (number of bytes assembled so far).
     pub fn offset(&self) -> usize {
         self.buf.len()
+    }
+
+    #[cfg(feature = "rewindable-writer")]
+    fn hash_blob(bytes: &[u8]) -> portal_solutions_asm_writer::CodeHash {
+        let mut hasher = Sha3_256::new();
+        hasher.update(b"portal-solutions-asm-writer/riscv32/v1");
+        hasher.update(bytes);
+        portal_solutions_asm_writer::CodeHash(hasher.finalize().into())
     }
 
     fn emit(&mut self, inst: Inst) {
@@ -470,6 +509,8 @@ impl<L: Ord, Context> crate::out::Writer<L, Context> for RvAsmWriter<L> {
             if self.pending_fixups[i].label == s {
                 let fix = self.pending_fixups.swap_remove(i);
                 fix.apply(&mut self.buf, target);
+                #[cfg(feature = "rewindable-writer")]
+                self.resolved_fixups.push(fix);
             } else {
                 i += 1;
             }
@@ -488,8 +529,11 @@ impl<L: Ord, Context> crate::out::Writer<L, Context> for RvAsmWriter<L> {
         let rd = to_rv_reg(dest).0 as u32;
         let instr_offset = self.buf.len();
         if let Some(&target) = self.labels.get(&label) {
-            let delta = (target as i64 - instr_offset as i64) as i32;
-            self.buf.extend_from_slice(&encode_jal(rd, delta).to_le_bytes());
+            let fix = RvFixup { instr_offset, label, kind: RvFixupKind::Jal { rd } };
+            self.buf.extend_from_slice(&encode_jal(rd, 0).to_le_bytes());
+            fix.apply(&mut self.buf, target);
+            #[cfg(feature = "rewindable-writer")]
+            self.resolved_fixups.push(fix);
         } else {
             // Placeholder JAL rd, 0
             self.buf.extend_from_slice(&encode_jal(rd, 0).to_le_bytes());
@@ -508,13 +552,14 @@ impl<L: Ord, Context> crate::out::Writer<L, Context> for RvAsmWriter<L> {
         let rd = to_rv_reg(dest).0 as u32;
         let instr_offset = self.buf.len();
         if let Some(&target) = self.labels.get(&label) {
-            let delta = (target as i64 - instr_offset as i64) as i32;
-            let hi20 = ((delta as i64 + 0x800) >> 12) as i32;
-            let lo12 = delta - (hi20 << 12);
-            let auipc = ((hi20 as u32) << 12) | (rd << 7) | 0x17;
-            let addi  = (((lo12 as u32) & 0xFFF) << 20) | (rd << 15) | (rd << 7) | 0x13;
+            let fix = RvFixup { instr_offset, label, kind: RvFixupKind::La { rd } };
+            let auipc = (rd << 7) | 0x17;
+            let addi = (rd << 15) | (rd << 7) | 0x13;
             self.buf.extend_from_slice(&auipc.to_le_bytes());
             self.buf.extend_from_slice(&addi.to_le_bytes());
+            fix.apply(&mut self.buf, target);
+            #[cfg(feature = "rewindable-writer")]
+            self.resolved_fixups.push(fix);
         } else {
             // Placeholder: AUIPC rd, 0 + ADDI rd, rd, 0
             let auipc = (rd << 7) | 0x17;
@@ -540,13 +585,69 @@ impl<L: Ord, Context> crate::out::Writer<L, Context> for RvAsmWriter<L> {
         let (rs1, rs2) = if swap { (rs2_arg, rs1_arg) } else { (rs1_arg, rs2_arg) };
         let instr_offset = self.buf.len();
         if let Some(&target) = self.labels.get(&label) {
-            let delta = (target as i64 - instr_offset as i64) as i32;
-            self.buf.extend_from_slice(&encode_branch(rs1, rs2, funct3, delta).to_le_bytes());
+            let fix = RvFixup { instr_offset, label, kind: RvFixupKind::BCond { rs1, rs2, funct3 } };
+            self.buf.extend_from_slice(&encode_branch(rs1, rs2, funct3, 0).to_le_bytes());
+            fix.apply(&mut self.buf, target);
+            #[cfg(feature = "rewindable-writer")]
+            self.resolved_fixups.push(fix);
         } else {
             self.buf.extend_from_slice(&encode_branch(rs1, rs2, funct3, 0).to_le_bytes());
             self.pending_fixups.push(RvFixup { instr_offset, label, kind: RvFixupKind::BCond { rs1, rs2, funct3 } });
         }
         Ok(())
+    }
+}
+
+#[cfg(feature = "rewindable-writer")]
+impl<L: Clone + Ord + PartialEq> portal_solutions_asm_writer::RewindableCodeWriter<L>
+    for RvAsmWriter<L>
+{
+    type Blob = RvBlob<L>;
+    type Error = RvRewindError;
+
+    fn drain_after(&mut self, anchor: &L) -> Result<Self::Blob, Self::Error> {
+        let anchor_offset = *self.labels.get(anchor).ok_or(RvRewindError::UnknownAnchor)?;
+        if anchor_offset > self.buf.len() || anchor_offset % 4 != 0 { return Err(RvRewindError::InvalidAnchor); }
+        let mut labels = BTreeMap::new();
+        for (label, &offset) in &self.labels { if offset > anchor_offset { labels.insert(label.clone(), offset - anchor_offset); } }
+        let rebase = |f: &RvFixup<L>| RvFixup { instr_offset: f.instr_offset - anchor_offset, label: f.label.clone(), kind: f.kind.clone() };
+        let pending_fixups = self.pending_fixups.iter().filter(|f| f.instr_offset >= anchor_offset).map(rebase).collect();
+        let resolved_fixups = self.resolved_fixups.iter().filter(|f| f.instr_offset >= anchor_offset).map(rebase).collect();
+        let bytes = self.buf[anchor_offset..].to_vec();
+        let hash = Self::hash_blob(&bytes);
+        self.buf.truncate(anchor_offset);
+        self.labels.retain(|_, o| *o <= anchor_offset);
+        self.pending_fixups.retain(|f| f.instr_offset < anchor_offset);
+        self.resolved_fixups.retain(|f| f.instr_offset < anchor_offset);
+        Ok(RvBlob { bytes, labels, pending_fixups, resolved_fixups, hash })
+    }
+
+    fn rewind_after(&mut self, anchor: &L) -> Result<(), Self::Error> { drop(self.drain_after(anchor)?); Ok(()) }
+
+    fn append_blob(&mut self, blob: Self::Blob) -> Result<(), Self::Error> {
+        let base = self.buf.len();
+        if base % 4 != 0 { return Err(RvRewindError::InvalidAnchor); }
+        for label in blob.labels.keys() { if self.labels.contains_key(label) { return Err(RvRewindError::LabelCollision); } }
+        for f in blob.pending_fixups.iter().chain(blob.resolved_fixups.iter()) {
+            if f.instr_offset % 4 != 0 || f.instr_offset + 4 > blob.bytes.len() { return Err(RvRewindError::InvalidFixup); }
+        }
+        for f in &blob.resolved_fixups { if !self.labels.contains_key(&f.label) && !blob.labels.contains_key(&f.label) { return Err(RvRewindError::MissingFixupTarget); } }
+        self.buf.extend_from_slice(&blob.bytes);
+        for (label, offset) in blob.labels { self.labels.insert(label, base + offset); }
+        for f in blob.pending_fixups { self.pending_fixups.push(RvFixup { instr_offset: base + f.instr_offset, label: f.label, kind: f.kind }); }
+        for f in blob.resolved_fixups {
+            let target = *self.labels.get(&f.label).ok_or(RvRewindError::MissingFixupTarget)?;
+            let rebased = RvFixup { instr_offset: base + f.instr_offset, label: f.label, kind: f.kind };
+            rebased.apply(&mut self.buf, target);
+            self.resolved_fixups.push(rebased);
+        }
+        Ok(())
+    }
+
+    fn blob_hash(&self, blob: &Self::Blob) -> portal_solutions_asm_writer::CodeHash { blob.hash }
+    fn blob_len(&self, blob: &Self::Blob) -> usize { blob.bytes.len() }
+    fn blob_eq(&self, left: &Self::Blob, right: &Self::Blob) -> bool {
+        left.bytes == right.bytes && left.labels == right.labels && left.pending_fixups == right.pending_fixups && left.resolved_fixups == right.resolved_fixups
     }
 }
 
@@ -556,6 +657,24 @@ impl<L: Ord, Context> crate::out::Writer<L, Context> for RvAsmWriter<L> {
 mod tests {
     use super::*;
     use crate::out::Writer as _;
+    #[cfg(feature = "rewindable-writer")]
+    use portal_solutions_asm_writer::RewindableCodeWriter as _;
+
+    #[cfg(feature = "rewindable-writer")]
+    #[test]
+    fn drain_append_rebases_backward_jal() {
+        let arch = crate::RiscV32Arch::default();
+        let mut ctx = ();
+        let mut w: RvAsmWriter<u32> = RvAsmWriter::new();
+        let zero = MemArgKind::NoMem(ArgKind::Reg { reg: portal_pc_asm_common::types::reg::Reg(0), size: portal_pc_asm_common::types::mem::MemorySize::_32 });
+        w.set_label(&mut ctx, arch, 1).unwrap();
+        w.emit(Inst::Ebreak);
+        w.set_label(&mut ctx, arch, 2).unwrap();
+        w.jal_label(&mut ctx, arch, &zero, 1).unwrap();
+        let blob = w.drain_after(&2).unwrap();
+        w.append_blob(blob).unwrap();
+        assert_eq!(w.offset(), 8);
+    }
 
     #[test]
     fn set_label_records_byte_offset() {

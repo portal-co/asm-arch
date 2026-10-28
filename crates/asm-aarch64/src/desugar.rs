@@ -1112,6 +1112,28 @@ impl<'a, W: WriterCore<Context> + ?Sized, Context> WriterCore<Context>
         self.writer.mvn(ctx, cfg, dest, &desugared_src)
     }
 
+    fn clz(
+        &mut self,
+        ctx: &mut Context,
+        cfg: AArch64Arch,
+        dest: &(dyn MemArg + '_),
+        src: &(dyn MemArg + '_),
+    ) -> Result<(), Self::Error> {
+        let desugared_src = self.load_operand_to_reg(ctx, cfg, src, RegisterClass::Gpr)?;
+        self.writer.clz(ctx, cfg, dest, &desugared_src)
+    }
+
+    fn rbit(
+        &mut self,
+        ctx: &mut Context,
+        cfg: AArch64Arch,
+        dest: &(dyn MemArg + '_),
+        src: &(dyn MemArg + '_),
+    ) -> Result<(), Self::Error> {
+        let desugared_src = self.load_operand_to_reg(ctx, cfg, src, RegisterClass::Gpr)?;
+        self.writer.rbit(ctx, cfg, dest, &desugared_src)
+    }
+
     fn bl(
         &mut self,
         ctx: &mut Context,

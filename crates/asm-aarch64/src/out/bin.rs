@@ -469,6 +469,32 @@ impl<L, Context> crate::out::WriterCore<Context> for AArch64Writer<L> {
         Ok(())
     }
 
+    fn clz(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        let rd = to_reg(dest);
+        let (rn, size) = to_reg_size(src);
+        // CLZ Wd, Wn (32-bit) / CLZ Xd, Xn (64-bit)
+        let instr = if matches!(size, MemorySize::_32) {
+            0x5AC0_1000
+        } else {
+            0xDAC0_1000
+        };
+        self.emit(instr | (rn << 5) | rd);
+        Ok(())
+    }
+
+    fn rbit(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), src: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
+        let rd = to_reg(dest);
+        let (rn, size) = to_reg_size(src);
+        // RBIT Wd, Wn (32-bit) / RBIT Xd, Xn (64-bit)
+        let instr = if matches!(size, MemorySize::_32) {
+            0x5AC0_0000
+        } else {
+            0xDAC0_0000
+        };
+        self.emit(instr | (rn << 5) | rd);
+        Ok(())
+    }
+
     fn mul(&mut self, _ctx: &mut Context, _cfg: crate::AArch64Arch, dest: &(dyn MemArg + '_), a: &(dyn MemArg + '_), b: &(dyn MemArg + '_)) -> Result<(), Self::Error> {
         let rd = to_reg(dest);
         let rn = to_reg(a);

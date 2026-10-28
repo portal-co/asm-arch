@@ -343,6 +343,30 @@ pub trait WriterCore<Context> {
         todo!("mvn instruction not implemented")
     }
 
+    /// Emits a CLZ (count leading zeros) instruction.
+    #[track_caller]
+    fn clz(
+        &mut self,
+        ctx: &mut Context,
+        _cfg: crate::AArch64Arch,
+        _dest: &(dyn MemArg + '_),
+        _src: &(dyn MemArg + '_),
+    ) -> Result<(), Self::Error> {
+        todo!("clz instruction not implemented")
+    }
+
+    /// Emits an RBIT (reverse bits) instruction.
+    #[track_caller]
+    fn rbit(
+        &mut self,
+        ctx: &mut Context,
+        _cfg: crate::AArch64Arch,
+        _dest: &(dyn MemArg + '_),
+        _src: &(dyn MemArg + '_),
+    ) -> Result<(), Self::Error> {
+        todo!("rbit instruction not implemented")
+    }
+
     /// Emits an ADR (address of label) instruction.
     #[track_caller]
     fn adr(
@@ -941,6 +965,12 @@ macro_rules! writer_dispatch {
                     }
                     fn mvn(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
                         <$wrapped as $crate::out::WriterCore<$ctx>>::mvn(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn clz(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::clz(&mut **self, ctx, cfg, dest, src)
+                    }
+                    fn rbit(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::rbit(&mut **self, ctx, cfg, dest, src)
                     }
                     fn fadd(&mut self, ctx: &mut $ctx, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
                         <$wrapped as $crate::out::WriterCore<$ctx>>::fadd(&mut **self, ctx, cfg, dest, a, b)

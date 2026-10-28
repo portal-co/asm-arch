@@ -223,6 +223,18 @@ macro_rules! writers {
                     $crate::__::core::write!(self,"mvn {dest}, {src}\n")
                 }
 
+                fn clz(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let dest = dest.mem_display(cfg.into());
+                    let src = src.mem_display(cfg.into());
+                    $crate::__::core::write!(self,"clz {dest}, {src}\n")
+                }
+
+                fn rbit(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                    let dest = dest.mem_display(cfg.into());
+                    let src = src.mem_display(cfg.into());
+                    $crate::__::core::write!(self,"rbit {dest}, {src}\n")
+                }
+
                 fn fadd(&mut self, _ctx: &mut Context, cfg: $crate::AArch64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
                     let opts = $crate::DisplayOpts::with_reg_class(cfg, $crate::RegisterClass::Simd);
                     let dest = dest.mem_display(opts);

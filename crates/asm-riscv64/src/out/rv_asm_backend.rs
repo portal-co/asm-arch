@@ -142,23 +142,34 @@ fn funct3_for_cond(cond: crate::ConditionCode) -> (u32, bool) {
 
 impl<L> RvFixup<L> {
     fn apply(&self, buf: &mut Vec<u8>, target: usize) {
-        let delta = (target as i64 - self.instr_offset as i64) as i32;
+        let delta = target as i64 - self.instr_offset as i64;
         match &self.kind {
             RvFixupKind::Jal { rd } => {
-                let word = encode_jal(*rd, delta);
+                // JAL: signed 21-bit byte offset (±1MB). Overflow would wrap
+                // to a wrong target; use `La` + jalr for far labels instead.
+                assert!(
+                    (-(1 << 20)..(1 << 20)).contains(&delta),
+                    "JAL fixup out of range: delta {delta} does not fit signed 21-bit"
+                );
+                let word = encode_jal(*rd, delta as i32);
                 buf[self.instr_offset..self.instr_offset + 4].copy_from_slice(&word.to_le_bytes());
             }
             RvFixupKind::La { rd } => {
                 // delta is byte offset from AUIPC to label.
-                let hi20 = ((delta as i64 + 0x800) >> 12) as i32;
-                let lo12 = delta - (hi20 << 12);
+                let hi20 = ((delta + 0x800) >> 12) as i32;
+                let lo12 = (delta - ((hi20 as i64) << 12)) as i32;
                 let auipc = ((hi20 as u32) << 12) | (rd << 7) | 0x17;
                 let addi  = (((lo12 as u32) & 0xFFF) << 20) | (rd << 15) | (rd << 7) | 0x13;
                 buf[self.instr_offset..self.instr_offset + 4].copy_from_slice(&auipc.to_le_bytes());
                 buf[self.instr_offset + 4..self.instr_offset + 8].copy_from_slice(&addi.to_le_bytes());
             }
             RvFixupKind::BCond { rs1, rs2, funct3 } => {
-                let word = encode_branch(*rs1, *rs2, *funct3, delta);
+                // B-type conditional: signed 13-bit byte offset (±4KB).
+                assert!(
+                    (-(1 << 12)..(1 << 12)).contains(&delta),
+                    "B.cond fixup out of range: delta {delta} does not fit signed 13-bit"
+                );
+                let word = encode_branch(*rs1, *rs2, *funct3, delta as i32);
                 buf[self.instr_offset..self.instr_offset + 4].copy_from_slice(&word.to_le_bytes());
             }
         }

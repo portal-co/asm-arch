@@ -238,6 +238,17 @@ pub struct AArch64Writer<L = NoLabel> {
     labels: BTreeMap<L, usize>,
     pending_fixups: Vec<AArch64Fixup<L>>,
     resolved_fixups: Vec<AArch64Fixup<L>>,
+    /// When true, `AdrpPage`/`AddLo12` label references are never resolved
+    /// in-buffer — they stay pending and surface from
+    /// [`into_parts_with_relocs`](Self::into_parts_with_relocs) as object-file
+    /// relocations. This is required when the output will be linked: the
+    /// in-buffer resolution bakes page deltas computed from base-0 buffer
+    /// offsets, but a linked section may start at a non-page-aligned vaddr,
+    /// which skews every ADRP page and ADD lo12 by the misalignment. A pure
+    /// byte-delta fixup (ADR/B/BL/B.cond) is base-independent and always
+    /// resolves in-buffer. Default false (JIT/mmap path: buffer base is
+    /// page-aligned, so in-buffer resolution is exact).
+    object_mode: bool,
 }
 
 impl<L> AArch64Writer<L> {
@@ -247,7 +258,17 @@ impl<L> AArch64Writer<L> {
             labels: BTreeMap::new(),
             pending_fixups: Vec::new(),
             resolved_fixups: Vec::new(),
+            object_mode: false,
         }
+    }
+
+    /// Enable or disable object-file mode. In object-file mode, ADRP/ADD
+    /// label references (internal labels included) are surfaced as
+    /// relocations so the linker resolves them against the final linked
+    /// vaddr; see the `object_mode` field docs. Call before emitting any
+    /// label reference.
+    pub fn set_object_mode(&mut self, on: bool) {
+        self.object_mode = on;
     }
 
     /// Return the assembled bytes, discarding any recorded label offsets.
@@ -1084,7 +1105,14 @@ impl<L: Clone + Ord, Context> crate::out::Writer<L, Context> for AArch64Writer<L
         let target = self.buf.len();
         let mut i = 0;
         while i < self.pending_fixups.len() {
-            if self.pending_fixups[i].label == s {
+            // In object mode, ADRP/ADD page fixups stay pending (surfaced as
+            // relocations); only pure byte-delta fixups resolve in-buffer.
+            let defer = self.object_mode
+                && matches!(
+                    self.pending_fixups[i].kind,
+                    AArch64FixupKind::AdrpPage | AArch64FixupKind::AddLo12
+                );
+            if self.pending_fixups[i].label == s && !defer {
                 let fix = self.pending_fixups.swap_remove(i);
                 fix.apply(&mut self.buf, target);
                 self.resolved_fixups.push(fix);
@@ -1134,15 +1162,19 @@ impl<L: Clone + Ord, Context> crate::out::Writer<L, Context> for AArch64Writer<L
         // page-aligned load base the JIT path guarantees).
         let rd = to_reg(dest);
         let instr_offset = self.buf.len();
-        if let Some(&target) = self.labels.get(&label) {
-            let fix = AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::AdrpPage };
-            self.emit(0x9000_0000 | rd); // ADRP Xd, #0 — patched below
-            fix.apply(&mut self.buf, target);
-            self.resolved_fixups.push(fix);
-        } else {
-            self.emit(0x9000_0000 | rd); // ADRP Xd, #0
-            self.pending_fixups.push(AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::AdrpPage });
+        // Object mode: leave ADRP pending even for known labels — the linker
+        // must resolve it against the final (possibly non-page-aligned) vaddr.
+        if !self.object_mode {
+            if let Some(&target) = self.labels.get(&label) {
+                let fix = AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::AdrpPage };
+                self.emit(0x9000_0000 | rd); // ADRP Xd, #0 — patched below
+                fix.apply(&mut self.buf, target);
+                self.resolved_fixups.push(fix);
+                return Ok(());
+            }
         }
+        self.emit(0x9000_0000 | rd); // ADRP Xd, #0
+        self.pending_fixups.push(AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::AdrpPage });
         Ok(())
     }
 
@@ -1157,15 +1189,18 @@ impl<L: Clone + Ord, Context> crate::out::Writer<L, Context> for AArch64Writer<L
         let rd = to_reg(dest);
         let rn = to_reg(src);
         let instr_offset = self.buf.len();
-        if let Some(&target) = self.labels.get(&label) {
-            let fix = AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::AddLo12 };
-            self.emit(0x9100_0000 | (rn << 5) | rd); // ADD Xd, Xn, #0 — patched below
-            fix.apply(&mut self.buf, target);
-            self.resolved_fixups.push(fix);
-        } else {
-            self.emit(0x9100_0000 | (rn << 5) | rd); // ADD Xd, Xn, #0
-            self.pending_fixups.push(AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::AddLo12 });
+        // Object mode: leave ADD pending even for known labels (see adrp_label).
+        if !self.object_mode {
+            if let Some(&target) = self.labels.get(&label) {
+                let fix = AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::AddLo12 };
+                self.emit(0x9100_0000 | (rn << 5) | rd); // ADD Xd, Xn, #0 — patched below
+                fix.apply(&mut self.buf, target);
+                self.resolved_fixups.push(fix);
+                return Ok(());
+            }
         }
+        self.emit(0x9100_0000 | (rn << 5) | rd); // ADD Xd, Xn, #0
+        self.pending_fixups.push(AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::AddLo12 });
         Ok(())
     }
 
@@ -1376,6 +1411,41 @@ mod tests {
     }
 
     #[cfg(feature = "rewindable-writer")]
+    #[test]
+    #[test]
+    fn object_mode_surfaces_internal_adrp_add_as_relocs() {
+        use portal_pc_asm_common::types::reg::Reg as TestReg;
+        use crate::out::Writer as _;
+        let arch = crate::AArch64Arch::default();
+        let mut ctx = ();
+        let x9 = TestReg(9);
+
+        // Object mode: adrp/add referencing an internal label stay pending
+        // (surface as relocs) and the instruction immediates stay zero.
+        let mut w: AArch64Writer<u32> = AArch64Writer::new();
+        w.set_object_mode(true);
+        w.adrp_label(&mut ctx, arch, &x9, 7u32).unwrap();
+        w.add_lo12_label(&mut ctx, arch, &x9, &x9, 7u32).unwrap();
+        w.set_label(&mut ctx, arch, 7u32).unwrap();
+        w.ret(&mut ctx, arch).unwrap();
+        let (bytes, _labels, relocs) = w.into_parts_with_relocs();
+        assert_eq!(relocs.len(), 2, "internal ADRP/ADD must surface as relocs");
+        assert_eq!(relocs[0].kind, crate::out::bin::AsmRelocKind::A64AdrpPage21);
+        assert_eq!(relocs[1].kind, crate::out::bin::AsmRelocKind::A64AddAbsLo12);
+        // Immediates unpatched (linker owns them).
+        assert_eq!(&bytes[0..4], &0x9000_0009u32.to_le_bytes());
+        assert_eq!(&bytes[4..8], &0x9100_0129u32.to_le_bytes());
+
+        // JIT mode (default): the same sequence resolves in-buffer.
+        let mut w: AArch64Writer<u32> = AArch64Writer::new();
+        w.adrp_label(&mut ctx, arch, &x9, 7u32).unwrap();
+        w.add_lo12_label(&mut ctx, arch, &x9, &x9, 7u32).unwrap();
+        w.set_label(&mut ctx, arch, 7u32).unwrap();
+        w.ret(&mut ctx, arch).unwrap();
+        let (_bytes, _labels, relocs) = w.into_parts_with_relocs();
+        assert!(relocs.is_empty(), "JIT mode must resolve in-buffer");
+    }
+
     #[test]
     fn drain_append_rebases_backward_branch() {
         let arch = crate::AArch64Arch::default();

@@ -1629,7 +1629,12 @@ impl<L: Clone + Ord, Context> crate::out::Writer<L, Context> for IcedWriter<L> {
             }
         });
         for fixup in to_apply {
-            let rel = (target as i64 - fixup.instr_end as i64) as i32;
+            let delta = target as i64 - fixup.instr_end as i64;
+            assert!(
+                (-(1 << 31)..(1 << 31)).contains(&delta),
+                "x86 rel32 fixup out of range: delta {delta} does not fit signed 32-bit"
+            );
+            let rel = delta as i32;
             self.buf[fixup.patch_offset..fixup.patch_offset + 4].copy_from_slice(&rel.to_le_bytes());
             self.resolved_fixups.push(fixup);
         }
@@ -1686,7 +1691,12 @@ impl<L: Clone + Ord, Context> crate::out::Writer<L, Context> for IcedWriter<L> {
         self.ip += 5;
         let instr_end = instr_start + 5;
         if let Some(&target) = self.labels.get(&label) {
-            let rel = (target as i64 - instr_end as i64) as i32;
+            let delta = target as i64 - instr_end as i64;
+            assert!(
+                (-(1 << 27)..(1 << 27)).contains(&delta),
+                "x86 rel32 fixup out of range: delta {delta} does not fit signed 32-bit"
+            );
+            let rel = delta as i32;
             self.buf[instr_start + 1..instr_end].copy_from_slice(&rel.to_le_bytes());
             self.resolved_fixups.push(IcedFixup {
                 patch_offset: instr_start + 1,
@@ -1712,7 +1722,12 @@ impl<L: Clone + Ord, Context> crate::out::Writer<L, Context> for IcedWriter<L> {
         self.ip += 5;
         let instr_end = instr_start + 5;
         if let Some(&target) = self.labels.get(&label) {
-            let rel = (target as i64 - instr_end as i64) as i32;
+            let delta = target as i64 - instr_end as i64;
+            assert!(
+                (-(1 << 27)..(1 << 27)).contains(&delta),
+                "x86 rel32 fixup out of range: delta {delta} does not fit signed 32-bit"
+            );
+            let rel = delta as i32;
             self.buf[instr_start + 1..instr_end].copy_from_slice(&rel.to_le_bytes());
             self.resolved_fixups.push(IcedFixup {
                 patch_offset: instr_start + 1,
@@ -1746,7 +1761,12 @@ impl<L: Clone + Ord, Context> crate::out::Writer<L, Context> for IcedWriter<L> {
         self.ip += 6;
         let instr_end = instr_start + 6;
         if let Some(&target) = self.labels.get(&label) {
-            let rel = (target as i64 - instr_end as i64) as i32;
+            let delta = target as i64 - instr_end as i64;
+            assert!(
+                (-(1 << 27)..(1 << 27)).contains(&delta),
+                "x86 rel32 fixup out of range: delta {delta} does not fit signed 32-bit"
+            );
+            let rel = delta as i32;
             self.buf[instr_start + 2..instr_end].copy_from_slice(&rel.to_le_bytes());
             self.resolved_fixups.push(IcedFixup {
                 patch_offset: instr_start + 2,

@@ -160,10 +160,14 @@ impl AArch64FixupKind {
 
 impl<L> AArch64Fixup<L> {
     fn apply(&self, buf: &mut Vec<u8>, target: usize) {
-        let delta = (target as i64 - self.instr_offset as i64) as i32;
+        let delta = target as i64 - self.instr_offset as i64;
         let word: u32 = match &self.kind {
             AArch64FixupKind::Adr { rd } => {
                 // ADR: byte offset stored as 21-bit signed, split immlo/immhi.
+                assert!(
+                    (-(1 << 20)..(1 << 20)).contains(&delta),
+                    "ADR fixup out of range: delta {delta} does not fit signed 21-bit"
+                );
                 let imm21 = delta as u32;
                 let immlo = imm21 & 0x3;
                 let immhi = (imm21 >> 2) & 0x7_FFFF;
@@ -171,23 +175,58 @@ impl<L> AArch64Fixup<L> {
             }
             AArch64FixupKind::B => {
                 // B: instruction-aligned (÷4), 26-bit signed.
+                assert!(
+                    delta % 4 == 0 && (-(1 << 27)..(1 << 27)).contains(&delta),
+                    "B fixup out of range: delta {delta} does not fit signed 26-bit word offset"
+                );
                 let imm26 = ((delta / 4) as u32) & 0x3FF_FFFF;
                 0x1400_0000 | imm26
             }
             AArch64FixupKind::Bl => {
+                assert!(
+                    delta % 4 == 0 && (-(1 << 27)..(1 << 27)).contains(&delta),
+                    "BL fixup out of range: delta {delta} does not fit signed 26-bit word offset"
+                );
                 let imm26 = ((delta / 4) as u32) & 0x3FF_FFFF;
                 0x9400_0000 | imm26
             }
             AArch64FixupKind::BCond { cond } => {
                 // B.cond: 19-bit signed offset in bits [23:5], cond in bits [3:0].
+                assert!(
+                    delta % 4 == 0 && (-(1 << 20)..(1 << 20)).contains(&delta),
+                    "B.cond fixup out of range: delta {delta} does not fit signed 19-bit word offset"
+                );
                 let imm19 = ((delta / 4) as u32) & 0x7_FFFF;
                 0x5400_0000 | (imm19 << 5) | (*cond as u32)
             }
-            // ADRP/ADD page-relative addressing depends on the runtime load
-            // address, so it is only emitted for *external* symbols (resolved by
-            // the linker) and never resolved internally via `set_label`.
-            AArch64FixupKind::AdrpPage | AArch64FixupKind::AddLo12 => {
-                panic!("ADRP/ADD label fixups are external-only and cannot be resolved in-buffer")
+            // ADRP/ADD page-relative addressing is resolvable in-buffer for
+            // *internal* labels: both the instruction and the target live in
+            // this buffer, so the page delta is a pure function of their byte
+            // offsets (assuming the buffer is loaded at a page-aligned base,
+            // which the JIT/mmap path always satisfies). External symbols stay
+            // pending forever and surface as relocations instead, so they never
+            // reach `apply`.
+            AArch64FixupKind::AdrpPage => {
+                // ADRP: signed page delta (target_page - instr_page), 21-bit,
+                // split immlo/immhi. Patch the immediate of the already-emitted
+                // instruction, preserving the destination register.
+                let page_delta = (target as i64 >> 12) - (self.instr_offset as i64 >> 12);
+                assert!(
+                    (-(1 << 20)..(1 << 20)).contains(&page_delta),
+                    "ADRP fixup out of range: page delta {page_delta} does not fit signed 21-bit"
+                );
+                let old =
+                    u32::from_le_bytes(buf[self.instr_offset..self.instr_offset + 4].try_into().unwrap());
+                let immlo = (page_delta as u32) & 0x3;
+                let immhi = ((page_delta as u32) >> 2) & 0x7_FFFF;
+                (old & 0x9F00_001F) | (immlo << 29) | (immhi << 5)
+            }
+            AArch64FixupKind::AddLo12 => {
+                // ADD (immediate): low 12 bits of the target offset.
+                let old =
+                    u32::from_le_bytes(buf[self.instr_offset..self.instr_offset + 4].try_into().unwrap());
+                let imm12 = (target as u32) & 0xFFF;
+                (old & !(0xFFF << 10)) | (imm12 << 10)
             }
         };
         buf[self.instr_offset..self.instr_offset + 4].copy_from_slice(&word.to_le_bytes());
@@ -1089,12 +1128,21 @@ impl<L: Clone + Ord, Context> crate::out::Writer<L, Context> for AArch64Writer<L
         dest: &(dyn crate::out::MemArg + '_),
         label: L,
     ) -> Result<(), Self::Error> {
-        // ADRP is page-relative and load-address-dependent, so it is always
-        // emitted with a zero immediate and a relocation (external symbols only).
+        // External symbols stay pending forever (they are never `set_label`d)
+        // and surface as relocations; internal labels are resolved in-buffer
+        // (page delta between two in-buffer offsets, valid under the
+        // page-aligned load base the JIT path guarantees).
         let rd = to_reg(dest);
         let instr_offset = self.buf.len();
-        self.emit(0x9000_0000 | rd); // ADRP Xd, #0
-        self.pending_fixups.push(AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::AdrpPage });
+        if let Some(&target) = self.labels.get(&label) {
+            let fix = AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::AdrpPage };
+            self.emit(0x9000_0000 | rd); // ADRP Xd, #0 — patched below
+            fix.apply(&mut self.buf, target);
+            self.resolved_fixups.push(fix);
+        } else {
+            self.emit(0x9000_0000 | rd); // ADRP Xd, #0
+            self.pending_fixups.push(AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::AdrpPage });
+        }
         Ok(())
     }
 
@@ -1109,8 +1157,15 @@ impl<L: Clone + Ord, Context> crate::out::Writer<L, Context> for AArch64Writer<L
         let rd = to_reg(dest);
         let rn = to_reg(src);
         let instr_offset = self.buf.len();
-        self.emit(0x9100_0000 | (rn << 5) | rd); // ADD Xd, Xn, #0
-        self.pending_fixups.push(AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::AddLo12 });
+        if let Some(&target) = self.labels.get(&label) {
+            let fix = AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::AddLo12 };
+            self.emit(0x9100_0000 | (rn << 5) | rd); // ADD Xd, Xn, #0 — patched below
+            fix.apply(&mut self.buf, target);
+            self.resolved_fixups.push(fix);
+        } else {
+            self.emit(0x9100_0000 | (rn << 5) | rd); // ADD Xd, Xn, #0
+            self.pending_fixups.push(AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::AddLo12 });
+        }
         Ok(())
     }
 

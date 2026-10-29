@@ -1344,6 +1344,27 @@ where
         self.writer.adr_label(ctx, cfg, dest, label)
     }
 
+    fn adrp_label(
+        &mut self,
+        ctx: &mut Context,
+        cfg: AArch64Arch,
+        dest: &(dyn MemArg + '_),
+        label: L,
+    ) -> Result<(), Self::Error> {
+        self.writer.adrp_label(ctx, cfg, dest, label)
+    }
+
+    fn add_lo12_label(
+        &mut self,
+        ctx: &mut Context,
+        cfg: AArch64Arch,
+        dest: &(dyn MemArg + '_),
+        src: &(dyn MemArg + '_),
+        label: L,
+    ) -> Result<(), Self::Error> {
+        self.writer.add_lo12_label(ctx, cfg, dest, src, label)
+    }
+
     fn b_label(
         &mut self,
         ctx: &mut Context,

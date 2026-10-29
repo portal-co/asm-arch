@@ -236,7 +236,11 @@ impl<L> AArch64Fixup<L> {
 pub struct AArch64Writer<L = NoLabel> {
     buf: Vec<u8>,
     labels: BTreeMap<L, usize>,
-    pending_fixups: Vec<AArch64Fixup<L>>,
+    /// Pending fixups indexed by label: `set_label` pops the list for its
+    /// label in O(log n + k) instead of scanning every pending fixup. With
+    /// object mode keeping far page fixups pending across a whole binary,
+    /// a linear scan is O(n^2) total (~1hr megabinary compiles).
+    pending_fixups: BTreeMap<L, Vec<AArch64Fixup<L>>>,
     resolved_fixups: Vec<AArch64Fixup<L>>,
     /// When true, `AdrpPage`/`AddLo12` label references are never resolved
     /// in-buffer — they stay pending and surface from
@@ -256,7 +260,7 @@ impl<L> AArch64Writer<L> {
         Self {
             buf: Vec::new(),
             labels: BTreeMap::new(),
-            pending_fixups: Vec::new(),
+            pending_fixups: BTreeMap::new(),
             resolved_fixups: Vec::new(),
             object_mode: false,
         }
@@ -292,6 +296,7 @@ impl<L> AArch64Writer<L> {
         let relocs = self
             .pending_fixups
             .into_iter()
+            .flat_map(|(_, fixes)| fixes)
             .map(|f| UnresolvedReloc {
                 byte_offset: f.instr_offset,
                 kind: f.kind.reloc_kind(),
@@ -1103,22 +1108,24 @@ impl<L: Clone + Ord, Context> crate::out::Writer<L, Context> for AArch64Writer<L
         s: L,
     ) -> Result<(), Self::Error> {
         let target = self.buf.len();
-        let mut i = 0;
-        while i < self.pending_fixups.len() {
+        if let Some(fixes) = self.pending_fixups.remove(&s) {
             // In object mode, ADRP/ADD page fixups stay pending (surfaced as
             // relocations); only pure byte-delta fixups resolve in-buffer.
-            let defer = self.object_mode
-                && matches!(
-                    self.pending_fixups[i].kind,
-                    AArch64FixupKind::AdrpPage | AArch64FixupKind::AddLo12
-                );
-            if self.pending_fixups[i].label == s && !defer {
-                let fix = self.pending_fixups.swap_remove(i);
-                fix.apply(&mut self.buf, target);
-                self.resolved_fixups.push(fix);
-                // don't advance i — swap_remove put a new element at index i
-            } else {
-                i += 1;
+            for fix in fixes {
+                let defer = self.object_mode
+                    && matches!(
+                        fix.kind,
+                        AArch64FixupKind::AdrpPage | AArch64FixupKind::AddLo12
+                    );
+                if defer {
+                    self.pending_fixups
+                        .entry(fix.label.clone())
+                        .or_default()
+                        .push(fix);
+                } else {
+                    fix.apply(&mut self.buf, target);
+                    self.resolved_fixups.push(fix);
+                }
             }
         }
         self.labels.insert(s, target);
@@ -1144,7 +1151,10 @@ impl<L: Clone + Ord, Context> crate::out::Writer<L, Context> for AArch64Writer<L
         } else {
             // Placeholder ADR Xd, #0 — patched when label is defined.
             self.emit(0x1000_0000 | rd);
-            self.pending_fixups.push(AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::Adr { rd } });
+            self.pending_fixups
+                .entry(label.clone())
+                .or_default()
+                .push(AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::Adr { rd } });
         }
         Ok(())
     }
@@ -1174,7 +1184,10 @@ impl<L: Clone + Ord, Context> crate::out::Writer<L, Context> for AArch64Writer<L
             }
         }
         self.emit(0x9000_0000 | rd); // ADRP Xd, #0
-        self.pending_fixups.push(AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::AdrpPage });
+        self.pending_fixups
+            .entry(label.clone())
+            .or_default()
+            .push(AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::AdrpPage });
         Ok(())
     }
 
@@ -1200,7 +1213,10 @@ impl<L: Clone + Ord, Context> crate::out::Writer<L, Context> for AArch64Writer<L
             }
         }
         self.emit(0x9100_0000 | (rn << 5) | rd); // ADD Xd, Xn, #0
-        self.pending_fixups.push(AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::AddLo12 });
+        self.pending_fixups
+            .entry(label.clone())
+            .or_default()
+            .push(AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::AddLo12 });
         Ok(())
     }
 
@@ -1218,7 +1234,10 @@ impl<L: Clone + Ord, Context> crate::out::Writer<L, Context> for AArch64Writer<L
             self.resolved_fixups.push(fix);
         } else {
             self.emit(0x1400_0000); // B #0 placeholder
-            self.pending_fixups.push(AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::B });
+            self.pending_fixups
+            .entry(label.clone())
+            .or_default()
+            .push(AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::B });
         }
         Ok(())
     }
@@ -1238,7 +1257,10 @@ impl<L: Clone + Ord, Context> crate::out::Writer<L, Context> for AArch64Writer<L
             self.resolved_fixups.push(fix);
         } else {
             self.emit(0x5400_0000 | (cond as u32)); // B.cond #0 placeholder
-            self.pending_fixups.push(AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::BCond { cond } });
+            self.pending_fixups
+                .entry(label.clone())
+                .or_default()
+                .push(AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::BCond { cond } });
         }
         Ok(())
     }
@@ -1257,7 +1279,10 @@ impl<L: Clone + Ord, Context> crate::out::Writer<L, Context> for AArch64Writer<L
             self.resolved_fixups.push(fix);
         } else {
             self.emit(0x9400_0000); // BL #0 placeholder
-            self.pending_fixups.push(AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::Bl });
+            self.pending_fixups
+            .entry(label.clone())
+            .or_default()
+            .push(AArch64Fixup { instr_offset, label, kind: AArch64FixupKind::Bl });
         }
         Ok(())
     }
@@ -1282,15 +1307,17 @@ impl<L: Clone + Ord + PartialEq> portal_solutions_asm_writer::RewindableCodeWrit
             }
         }
         let mut pending_fixups = Vec::new();
-        for fixup in &self.pending_fixups {
-            if fixup.instr_offset >= anchor_offset {
-                pending_fixups.push(AArch64Fixup {
-                    instr_offset: fixup.instr_offset - anchor_offset,
-                    label: fixup.label.clone(),
-                    kind: fixup.kind.clone(),
-                });
-            } else if fixup.instr_offset + 4 > anchor_offset {
-                return Err(core::fmt::Error);
+        for fixes in self.pending_fixups.values() {
+            for fixup in fixes {
+                if fixup.instr_offset >= anchor_offset {
+                    pending_fixups.push(AArch64Fixup {
+                        instr_offset: fixup.instr_offset - anchor_offset,
+                        label: fixup.label.clone(),
+                        kind: fixup.kind.clone(),
+                    });
+                } else if fixup.instr_offset + 4 > anchor_offset {
+                    return Err(core::fmt::Error);
+                }
             }
         }
         let mut resolved_fixups = Vec::new();
@@ -1309,7 +1336,10 @@ impl<L: Clone + Ord + PartialEq> portal_solutions_asm_writer::RewindableCodeWrit
         let hash = Self::hash_blob(&bytes);
         self.buf.truncate(anchor_offset);
         self.labels.retain(|_, offset| *offset <= anchor_offset);
-        self.pending_fixups.retain(|fixup| fixup.instr_offset < anchor_offset);
+        self.pending_fixups.retain(|_, fixes| {
+            fixes.retain(|fixup| fixup.instr_offset < anchor_offset);
+            !fixes.is_empty()
+        });
         self.resolved_fixups.retain(|fixup| fixup.instr_offset < anchor_offset);
         Ok(AArch64Blob { bytes, labels, pending_fixups, resolved_fixups, hash })
     }
@@ -1344,11 +1374,14 @@ impl<L: Clone + Ord + PartialEq> portal_solutions_asm_writer::RewindableCodeWrit
             self.labels.insert(label, base + offset);
         }
         for fixup in blob.pending_fixups {
-            self.pending_fixups.push(AArch64Fixup {
-                instr_offset: base + fixup.instr_offset,
-                label: fixup.label,
-                kind: fixup.kind,
-            });
+            self.pending_fixups
+                .entry(fixup.label.clone())
+                .or_default()
+                .push(AArch64Fixup {
+                    instr_offset: base + fixup.instr_offset,
+                    label: fixup.label,
+                    kind: fixup.kind,
+                });
         }
         for fixup in blob.resolved_fixups {
             let target = *self.labels.get(&fixup.label).ok_or(core::fmt::Error)?;

@@ -189,6 +189,20 @@ pub fn init_regalloc<const N: usize>(
     // Initialize integer register frame
     let mut int_frame: [RegAllocFrame<RegKind>; N] = core::array::from_fn(|_| RegAllocFrame::Empty);
 
+    // Reserve x18: the AAPCS64 "platform register". On Apple/Darwin AArch64 the
+    // kernel ZEROES x18 across exception/syscall entry — including the page
+    // faults triggered when generated code first touches a fresh native-stack
+    // page mid-marshalling — so any value a consumer keeps in x18 is silently
+    // destroyed on real hardware (this caused a megabinary-scale register-file
+    // corruption in wasm-blitz's native lane; emulators such as Unicorn
+    // preserve x18, so it only faults on bare metal). Reserve it by default so
+    // every consumer is safe; a consumer targeting a platform where x18 is a
+    // free scratch register (e.g. Linux) may clear this back to
+    // `RegAllocFrame::Empty`.
+    if N > 18 {
+        int_frame[18] = RegAllocFrame::Reserved;
+    }
+
     // Reserve x29 (frame pointer), x30 (link register), and x31 (stack pointer)
     if N > 29 {
         int_frame[29] = RegAllocFrame::Reserved;

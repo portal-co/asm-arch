@@ -219,6 +219,72 @@ pub trait WriterCore<Context> {
         todo!("cmovcc instruction not implemented")
     }
 
+    /// Emits a ROL (rotate left). The count operand is an immediate or CL
+    /// (the hardware masks it to the operand width).
+    #[track_caller]
+    fn rol(
+        &mut self,
+        ctx: &mut Context,
+        _cfg: crate::X64Arch,
+        _a: &(dyn MemArg + '_),
+        _b: &(dyn MemArg + '_),
+    ) -> Result<(), Self::Error> {
+        todo!("rol instruction not implemented")
+    }
+
+    /// Emits a ROR (rotate right). Same count rules as [`rol`].
+    #[track_caller]
+    fn ror(
+        &mut self,
+        ctx: &mut Context,
+        _cfg: crate::X64Arch,
+        _a: &(dyn MemArg + '_),
+        _b: &(dyn MemArg + '_),
+    ) -> Result<(), Self::Error> {
+        todo!("ror instruction not implemented")
+    }
+
+    /// Emits a TZCNT (count trailing zeros; BMI1). `TZCNT r64, rm64` is the
+    /// `REP BSF` encoding: on pre-BMI CPUs it decodes as plain BSF, which
+    /// differs only for a zero input (BSF leaves the destination
+    /// unmodified; TZCNT yields the operand size — the behavior WASM's
+    /// `ctz` requires). The naive backend targets machines with BMI1.
+    #[track_caller]
+    fn tzcnt(
+        &mut self,
+        ctx: &mut Context,
+        _cfg: crate::X64Arch,
+        _dst: &(dyn MemArg + '_),
+        _src: &(dyn MemArg + '_),
+    ) -> Result<(), Self::Error> {
+        todo!("tzcnt instruction not implemented")
+    }
+
+    /// Emits a LZCNT (count leading zeros; ABM/BMI1-era). Same zero-input
+    /// note as [`tzcnt`] relative to BSR.
+    #[track_caller]
+    fn lzcnt(
+        &mut self,
+        ctx: &mut Context,
+        _cfg: crate::X64Arch,
+        _dst: &(dyn MemArg + '_),
+        _src: &(dyn MemArg + '_),
+    ) -> Result<(), Self::Error> {
+        todo!("lzcnt instruction not implemented")
+    }
+
+    /// Emits a POPCNT (population count; SSE4.2-era POPCNT feature flag).
+    #[track_caller]
+    fn popcnt(
+        &mut self,
+        ctx: &mut Context,
+        _cfg: crate::X64Arch,
+        _dst: &(dyn MemArg + '_),
+        _src: &(dyn MemArg + '_),
+    ) -> Result<(), Self::Error> {
+        todo!("popcnt instruction not implemented")
+    }
+
     /// Emits a NOT (bitwise complement) instruction.
     #[track_caller]
     fn not(
@@ -756,6 +822,21 @@ macro_rules! writer_dispatch {
                     }
                     fn mov(&mut self, ctx: &mut $ctx, cfg: $crate::X64Arch, dest: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
                         <$wrapped as $crate::out::WriterCore<$ctx>>::mov(&mut **self, ctx, cfg,dest,src)
+                    }
+                    fn rol(&mut self, ctx: &mut $ctx, cfg: $crate::X64Arch, a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::rol(&mut **self, ctx, cfg, a, b)
+                    }
+                    fn ror(&mut self, ctx: &mut $ctx, cfg: $crate::X64Arch, a: &(dyn $crate::out::arg::MemArg + '_), b: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::ror(&mut **self, ctx, cfg, a, b)
+                    }
+                    fn tzcnt(&mut self, ctx: &mut $ctx, cfg: $crate::X64Arch, dst: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::tzcnt(&mut **self, ctx, cfg, dst, src)
+                    }
+                    fn lzcnt(&mut self, ctx: &mut $ctx, cfg: $crate::X64Arch, dst: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::lzcnt(&mut **self, ctx, cfg, dst, src)
+                    }
+                    fn popcnt(&mut self, ctx: &mut $ctx, cfg: $crate::X64Arch, dst: &(dyn $crate::out::arg::MemArg + '_), src: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
+                        <$wrapped as $crate::out::WriterCore<$ctx>>::popcnt(&mut **self, ctx, cfg, dst, src)
                     }
                     fn not(&mut self, ctx: &mut $ctx, cfg: $crate::X64Arch, op: &(dyn $crate::out::arg::MemArg + '_)) -> $crate::__::core::result::Result<(), Self::Error>{
                         <$wrapped as $crate::out::WriterCore<$ctx>>::not(&mut **self, ctx, cfg,op)

@@ -888,6 +888,69 @@ impl<L> IcedWriter<L> {
         }
     }
 
+    /// Emit a rotate (rol/ror): value in `a`, count in CL or an immediate.
+    fn encode_rotate(
+        &mut self,
+        a: &(dyn crate::out::arg::MemArg + '_),
+        b: &(dyn crate::out::arg::MemArg + '_),
+        cl64: iced_x86::Code,
+        imm64: iced_x86::Code,
+        cl32: iced_x86::Code,
+        imm32: iced_x86::Code,
+    ) -> Result<(), core::fmt::Error> {
+        let d = mem_kind_to_iced(&a.concrete_mem_kind());
+        let sc = mem_kind_to_iced(&b.concrete_mem_kind());
+        let sz = Self::size_of(&d);
+        let dr = Self::gpr_for_size(Self::op_to_reg(&d), sz);
+        let instr = match &sc {
+            IcedOp::Imm(v) => {
+                let code = if matches!(sz, MemorySize::_32) { imm32 } else { imm64 };
+                iced_x86::Instruction::with2(code, dr, *v as u32)
+            }
+            // CL is explicit in iced's model even though encoded implicitly.
+            IcedOp::Reg(sr, _) if *sr == iced_x86::Register::CL => {
+                let code = if matches!(sz, MemorySize::_32) { cl32 } else { cl64 };
+                // CL is explicit in iced's model even though encoded implicitly.
+                iced_x86::Instruction::with2(code, dr, iced_x86::Register::CL)
+            }
+            _ => return Ok(()),
+        };
+        let instr = match instr {
+            Ok(i) => i,
+            Err(e) => panic!("iced rotate: {e}"),
+        };
+        self.encode_instr(instr)
+    }
+
+    /// Emit a reg-reg bit-scan op (tzcnt/lzcnt/popcnt): `code dst, src`,
+    /// 64-bit or 32-bit by the destination's declared size.
+    fn encode_bit_scan(
+        &mut self,
+        dst: &(dyn crate::out::arg::MemArg + '_),
+        src: &(dyn crate::out::arg::MemArg + '_),
+        code64: iced_x86::Code,
+        code32: iced_x86::Code,
+    ) -> Result<(), core::fmt::Error> {
+        let d = mem_kind_to_iced(&dst.concrete_mem_kind());
+        let sc = mem_kind_to_iced(&src.concrete_mem_kind());
+        let sz = Self::size_of(&d);
+        let code = if matches!(sz, MemorySize::_32) { code32 } else { code64 };
+        let dr = Self::gpr_for_size(Self::op_to_reg(&d), sz);
+        let instr = match &sc {
+            IcedOp::Reg(sr, _) => {
+                let sr = Self::gpr_for_size(*sr, sz);
+                iced_x86::Instruction::with2(code, dr, sr)
+            }
+            IcedOp::Mem(sm, _) => iced_x86::Instruction::with2(code, dr, sm.clone()),
+            _ => return Ok(()),
+        };
+        let instr = match instr {
+            Ok(i) => i,
+            Err(e) => panic!("iced bit-scan: {e}"),
+        };
+        self.encode_instr(instr)
+    }
+
     /// Emit an XMM binary op `code dest, src` where `dest` is an XMM register and
     /// `src` is an XMM register or a memory source.
     fn fp_xmm_binop(
@@ -1376,6 +1439,21 @@ impl<L, Context> crate::out::WriterCore<Context> for IcedWriter<L> {
         self.encode_instr(instr)
     }
 
+    fn rol(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, a: &(dyn crate::out::arg::MemArg + '_), b: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        self.encode_rotate(a, b, iced_x86::Code::Rol_rm64_CL, iced_x86::Code::Rol_rm64_imm8, iced_x86::Code::Rol_rm32_CL, iced_x86::Code::Rol_rm32_imm8)
+    }
+    fn ror(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, a: &(dyn crate::out::arg::MemArg + '_), b: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        self.encode_rotate(a, b, iced_x86::Code::Ror_rm64_CL, iced_x86::Code::Ror_rm64_imm8, iced_x86::Code::Ror_rm32_CL, iced_x86::Code::Ror_rm32_imm8)
+    }
+    fn tzcnt(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dst: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        self.encode_bit_scan(dst, src, iced_x86::Code::Tzcnt_r64_rm64, iced_x86::Code::Tzcnt_r32_rm32)
+    }
+    fn lzcnt(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dst: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        self.encode_bit_scan(dst, src, iced_x86::Code::Lzcnt_r64_rm64, iced_x86::Code::Lzcnt_r32_rm32)
+    }
+    fn popcnt(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, dst: &(dyn crate::out::arg::MemArg + '_), src: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
+        self.encode_bit_scan(dst, src, iced_x86::Code::Popcnt_r64_rm64, iced_x86::Code::Popcnt_r32_rm32)
+    }
     fn cmovcc(&mut self, _ctx: &mut Context, _cfg: crate::X64Arch, cond: crate::ConditionCode, op: &(dyn crate::out::arg::MemArg + '_), val: &(dyn crate::out::arg::MemArg + '_)) -> Result<(), Self::Error> {
         use crate::ConditionCode::*;
         let d = mem_kind_to_iced(&op.concrete_mem_kind());

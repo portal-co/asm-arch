@@ -118,8 +118,7 @@ impl TempRegManager {
 
             Ok(temp_reg)
         } else {
-            // Cannot use push/pop, use the first candidate anyway (may cause incorrect code)
-            Ok(candidates[0])
+            panic!("temporary register exhaustion with RSP live; refusing to emit conflicting x86-64 code")
         }
     }
 
@@ -1402,5 +1401,31 @@ where
         label: L,
     ) -> Result<(), Self::Error> {
         self.writer.jcc_label(ctx, cfg, cc, label)
+    }
+}
+
+#[cfg(test)]
+mod fail_closed_tests {
+    use super::*;
+    use core::convert::Infallible;
+
+    struct PanicWriter;
+    impl WriterCore<()> for PanicWriter {
+        type Error = Infallible;
+    }
+
+    #[test]
+    #[should_panic(expected = "temporary register exhaustion")]
+    fn rsp_live_temp_exhaustion_fails_closed() {
+        let mut manager = TempRegManager::new();
+        let mut writer = PanicWriter;
+        let _ = manager.acquire_temp(
+            &mut writer,
+            &mut (),
+            &DesugarConfig::default(),
+            RegisterClass::Gpr,
+            &[Reg(15), Reg(14), Reg(13), Reg(4)],
+            4,
+        );
     }
 }

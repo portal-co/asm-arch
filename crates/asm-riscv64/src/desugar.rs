@@ -215,7 +215,7 @@ pub struct DesugarConfig {
     pub temp_reg3: Reg,
     /// Whether to save registers to stack when they conflict with temporaries.
     /// When enabled, conflicting registers are spilled to stack and reused.
-    /// When disabled, the wrapper will use overlapping temporaries (caller must handle).
+    /// When disabled, exhaustion panics instead of emitting overlapping temporaries.
     /// Default: false - prefer different temp registers.
     pub save_to_stack_on_conflict: bool,
     /// Stack offset to use for saving registers (in bytes).
@@ -469,8 +469,7 @@ impl<'a, W: WriterCore<Context> + ?Sized, Context> DesugaringWriter<'a, W, Conte
             // Indicate that caller should save the conflicting register and return it
             (best, true, Some(best))
         } else {
-            // No spilling desired; return best even though it conflicts
-            (best, false, None)
+            panic!("temporary register exhaustion without spill support; refusing to emit conflicting RISC-V code")
         }
     }
 
@@ -2472,5 +2471,22 @@ mod tests {
         // Should contain multiple instructions for complex addressing
         assert!(output.contains("li")); // For loading literals
         assert!(output.contains("sll") || output.contains("add")); // For address calculation
+    }
+}
+
+#[cfg(test)]
+mod fail_closed_tests {
+    use super::*;
+    extern crate alloc;
+    use alloc::string::String;
+    use core::fmt::Write;
+
+    #[test]
+    #[should_panic(expected = "temporary register exhaustion")]
+    fn temp_exhaustion_without_spill_fails_closed() {
+        let mut output = String::new();
+        let desugar: DesugaringWriter<'_, dyn Write, ()> =
+            DesugaringWriter::new(&mut output as &mut dyn Write);
+        let _ = desugar.select_temp_reg(&[Reg(31), Reg(28), Reg(29)]);
     }
 }

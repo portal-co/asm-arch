@@ -176,8 +176,8 @@ impl TempRegManager {
             }
         }
 
-        // If all candidates conflict, check if we can use push/pop
-        if !Self::sp_used(used_regs, used_count) {
+        // Spill only when explicitly enabled and the stack pointer is not an operand.
+        if config.save_temps_on_stack && !Self::sp_used(used_regs, used_count) {
             // Safe to use push/pop - pick the first candidate
             let temp_reg = candidates[0];
 
@@ -216,8 +216,7 @@ impl TempRegManager {
 
             Ok(temp_reg)
         } else {
-            // Cannot use push/pop, use the first candidate anyway (may cause incorrect code)
-            Ok(candidates[0])
+            panic!("temporary register exhaustion with SP live or spilling disabled; refusing to emit conflicting AArch64 code")
         }
     }
 
@@ -1391,5 +1390,46 @@ where
         label: L,
     ) -> Result<(), Self::Error> {
         self.writer.bl_label(ctx, cfg, label)
+    }
+}
+
+#[cfg(test)]
+mod fail_closed_tests {
+    use super::*;
+    use core::convert::Infallible;
+
+    struct PanicWriter;
+    impl WriterCore<()> for PanicWriter {
+        type Error = Infallible;
+    }
+
+    #[test]
+    #[should_panic(expected = "temporary register exhaustion")]
+    fn sp_live_temp_exhaustion_fails_closed() {
+        let mut manager = TempRegManager::new();
+        let mut writer = PanicWriter;
+        let _ = manager.acquire_temp(
+            &mut writer,
+            &mut (),
+            &DesugarConfig::default(),
+            RegisterClass::Gpr,
+            &[Reg(16), Reg(17), Reg(15), Reg(31)],
+            4,
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "temporary register exhaustion")]
+    fn no_spill_temp_exhaustion_fails_closed() {
+        let mut manager = TempRegManager::new();
+        let mut writer = PanicWriter;
+        let _ = manager.acquire_temp(
+            &mut writer,
+            &mut (),
+            &DesugarConfig::default(),
+            RegisterClass::Gpr,
+            &[Reg(16), Reg(17), Reg(15)],
+            3,
+        );
     }
 }

@@ -97,6 +97,10 @@ portal-solutions-asm-aarch64 = { version = "0.1.0", features = ["alloc", "x64_sh
 - **`alloc`**: Enable heap allocation support (available in all crates)
 - **`x64_shim`** (aarch64 only): Enable x86-64 to AArch64 translation utilities
 
+## Verification
+
+See [Safe-assembly verification with `asm-proofs` and Aeneas](docs/safe-assembly-verification.md) for the proof architecture, required refactors, and acceptance gates. Formal verification has not started. Immediate temporary-exhaustion guards and their regression tests are complete; Aeneas and Charon proofs remain pending.
+
 ## License
 
 MPL-2.0
